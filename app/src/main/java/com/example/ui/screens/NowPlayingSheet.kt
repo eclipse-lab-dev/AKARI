@@ -487,6 +487,10 @@ fun NowPlayingSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .background(AurisColors.WarningContainer)
                             .border(1.dp, AurisColors.WarningAmber.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onTogglePlayPause()
+                            }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(
