@@ -91,6 +91,7 @@ class YtStreamResolver(
     private val resolved = ConcurrentHashMap<String, PlayableStream>()
     private val servedVia = ConcurrentHashMap<String, String>()
     private val refused = ConcurrentHashMap<String, Pair<Set<String>, Long>>()
+    private val badMirrors = ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var lastWorkingClient: String? = null
@@ -142,26 +143,25 @@ class YtStreamResolver(
             val session = YtWebSession.parse(accountStore?.cookies?.value)
             val fallbacks = java.util.Collections.synchronizedList(mutableListOf<FallbackCandidate>())
 
-            // Explicit sequential 5s-per-client waterfall:
-            // 1) ANDROID_VR (direct audio-only m4a/opus adaptiveFormats)
-            // 2) IOS client fallback
-            // 3) TVHTML5_SIMPLY_EMBEDDED_PLAYER (with thirdParty.embedUrl)
-            for (app in WAVE1_APPS) {
-                val candidate = withTimeoutOrNull(5_000L) {
-                    runCatching {
-                        tryClient(
-                            app = app,
-                            videoId = videoId,
-                            quality = quality,
-                            cacheKey = cacheKey,
-                            failedKeys = failedKeys,
-                            session = if (app.allowAuthCookies) session else null,
-                            fallbacks = fallbacks,
-                        )
-                    }.getOrNull()
+            // Wave 1: Race primary InnerTube clients in parallel (max 4.8s) so one slow/throttled client
+            // never starves Wave 2 / Wave 3 within PlaybackController's 14s resolution budget.
+            val orderedWave1 = lastWorkingClient?.let { preferred ->
+                WAVE1_APPS.sortedByDescending { it.name == preferred }
+            } ?: WAVE1_APPS
+            val wave1 = withTimeoutOrNull(4_800L) {
+                raceFirstNonNull(orderedWave1) { app ->
+                    tryClient(
+                        app = app,
+                        videoId = videoId,
+                        quality = quality,
+                        cacheKey = cacheKey,
+                        failedKeys = failedKeys,
+                        session = if (app.allowAuthCookies) session else null,
+                        fallbacks = fallbacks,
+                    )
                 }
-                if (candidate != null) return@withContext candidate
             }
+            if (wave1 != null) return@withContext wave1
 
             // Quick check: did Wave 1 return any verified HLS or muxed fallback?
             resolveFromFallbacks(fallbacks, videoId, cacheKey, failedKeys, verifiedOnly = true)?.let {
@@ -193,10 +193,16 @@ class YtStreamResolver(
                 return@withContext it
             }
 
-            // 4) Fresh Piped & Invidious API fallback pool in parallel (max 5s)
+            // 4) Fresh Piped & Invidious API fallback pool in parallel (max 4.5s), skipping recently dead mirrors
+            val currentMs = now()
             val poolTargets = buildList {
-                PIPED_INSTANCES.forEach { add(true to it) }
-                INVIDIOUS_INSTANCES.forEach { add(false to it) }
+                PIPED_INSTANCES.filter { (badMirrors[it] ?: 0L) < currentMs }.forEach { add(true to it) }
+                INVIDIOUS_INSTANCES.filter { (badMirrors[it] ?: 0L) < currentMs }.forEach { add(false to it) }
+            }.ifEmpty {
+                buildList {
+                    PIPED_INSTANCES.forEach { add(true to it) }
+                    INVIDIOUS_INSTANCES.forEach { add(false to it) }
+                }
             }
             val poolHit = withTimeoutOrNull(5_000L) {
                 raceFirstNonNull(poolTargets) { (isPiped, base) ->
@@ -337,7 +343,12 @@ class YtStreamResolver(
             .get()
             .build()
         val root = poolClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
+            if (!resp.isSuccessful) {
+                if (resp.code == 403 || resp.code == 410 || resp.code >= 500) {
+                    badMirrors[baseUrl] = now() + REFUSED_MS
+                }
+                return@use null
+            }
             val raw = resp.body?.string().orEmpty().trim()
             if (raw.startsWith("{")) JSONObject(raw) else null
         } ?: return@runCatching null
@@ -431,7 +442,12 @@ class YtStreamResolver(
             .get()
             .build()
         val root = poolClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
+            if (!resp.isSuccessful) {
+                if (resp.code == 403 || resp.code == 410 || resp.code >= 500) {
+                    badMirrors[baseUrl] = now() + REFUSED_MS
+                }
+                return@use null
+            }
             val raw = resp.body?.string().orEmpty().trim()
             if (raw.startsWith("{")) JSONObject(raw) else null
         } ?: return@runCatching null
