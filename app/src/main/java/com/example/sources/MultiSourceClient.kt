@@ -533,8 +533,8 @@ class MultiSourceClient(
 
         suspend fun resolvePrimary(): PlayableStream? = when {
             isExternal -> null
-            track.source == SourceOrigin.SAAVN ->
-                withTimeoutOrNull(5_000L) {
+            track.source == SourceOrigin.SAAVN -> {
+                val cand = withTimeoutOrNull(5_000L) {
                     runCatching {
                         saavn?.resolveStream(
                             trackId = track.id,
@@ -543,9 +543,16 @@ class MultiSourceClient(
                             audioQuality = audioQuality,
                         )
                     }.getOrNull()
-                }?.takeIf(::validateStreamUrl)
-            else ->
-                withTimeoutOrNull(11_000L) {
+                }
+                if (cand != null && !validateStreamUrl(cand)) {
+                    saavn?.invalidateCachedStream(track.id, track.title, track.artistText)
+                    null
+                } else {
+                    cand
+                }
+            }
+            else -> {
+                val cand = withTimeoutOrNull(10_500L) {
                     runCatching {
                         yt?.resolve(
                             videoId = track.id,
@@ -554,7 +561,14 @@ class MultiSourceClient(
                             audioQuality = audioQuality,
                         )
                     }.getOrNull()
-                }?.takeIf(::validateStreamUrl)
+                }
+                if (cand != null && !validateStreamUrl(cand)) {
+                    yt?.invalidate(track.id)
+                    null
+                } else {
+                    cand
+                }
+            }
         }
 
         suspend fun resolveSecondary(): PlayableStream? {
