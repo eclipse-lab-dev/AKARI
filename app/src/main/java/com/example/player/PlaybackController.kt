@@ -67,6 +67,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(UnstableApi::class)
 class PlaybackController(
@@ -132,6 +133,11 @@ class PlaybackController(
     private var playedAccumulatedMs: Long = 0L
     private var bufferingStallMs: Long = 0L
     private var stallRecoveryTrackId: String? = null
+    private var stallRecoveryAttempts: Int = 0
+    private var lastStallRecoveryAtMs: Long = 0L
+    private val loadGeneration = AtomicLong(0L)
+    @Volatile
+    private var activeNetworkHandle: Long = -1L
 
     /** Direct ExoPlayer zero-gap lookahead staging state for the immediate next track. */
     @Volatile
@@ -169,11 +175,18 @@ class PlaybackController(
         sessionPlayedKeys.add(com.example.sources.OriginalTrackMatcher.dedupeKey(track))
     }
 
+    private fun resetStallRecoveryState() {
+        bufferingStallMs = 0L
+        stallRecoveryTrackId = null
+        stallRecoveryAttempts = 0
+        lastStallRecoveryAtMs = 0L
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 interruptedByNetwork = false
-                bufferingStallMs = 0L
+                resetStallRecoveryState()
                 ensureNormalVolumeIfNotFading()
             } else {
                 equaliserProcessor.resetVisualizer()
@@ -186,10 +199,13 @@ class PlaybackController(
             if (!buffering) {
                 bufferingStallMs = 0L
             }
+            if (playbackState == Player.STATE_READY) {
+                consecutiveFailures = 0
+                interruptedByNetwork = false
+                resetStallRecoveryState()
+            }
             _state.update {
                 if (playbackState == Player.STATE_READY) {
-                    consecutiveFailures = 0
-                    interruptedByNetwork = false
                     it.copy(isBuffering = false, error = null)
                 } else {
                     it.copy(isBuffering = buffering)
@@ -359,20 +375,49 @@ class PlaybackController(
             cm.registerNetworkCallback(
                 req,
                 object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        if (!interruptedByNetwork) return
+                    override fun onLost(network: Network) {
+                        val handle = runCatching { network.networkHandle }.getOrDefault(-1L)
+                        if (activeNetworkHandle != -1L && handle != activeNetworkHandle) return
                         val st = _state.value
                         val track = st.currentTrack ?: return
-                        if (track.source == SourceOrigin.LOCAL || st.isPlaying) {
+                        if (track.source == SourceOrigin.LOCAL) return
+                        scope.launch(Dispatchers.Main) {
+                            val player = exoPlayer
+                            val active = st.isPlaying || st.isBuffering || (player?.playWhenReady == true)
+                            if (active) {
+                                interruptedByNetwork = true
+                                networkResumePositionMs = (player?.currentPosition ?: st.positionMs).coerceAtLeast(0L)
+                                Log.w(TAG, "Network lost during playback/buffering for ${track.id} at ${networkResumePositionMs}ms")
+                            }
+                        }
+                    }
+
+                    override fun onAvailable(network: Network) {
+                        val newHandle = runCatching { network.networkHandle }.getOrDefault(-1L)
+                        val networkChanged = activeNetworkHandle != -1L && newHandle != -1L && newHandle != activeNetworkHandle
+                        activeNetworkHandle = newHandle
+                        val st = _state.value
+                        val track = st.currentTrack ?: return
+                        if (track.source == SourceOrigin.LOCAL) {
                             interruptedByNetwork = false
                             return
                         }
+                        val stuckBufferingOnSwitch = networkChanged && st.isBuffering && !st.isPlaying
+                        if (!interruptedByNetwork && !stuckBufferingOnSwitch) return
+
                         val resumeAt = networkResumePositionMs.coerceAtLeast(st.positionMs)
                         interruptedByNetwork = false
                         recoveryState = null
-                        scope.launch {
-                            delay(500L)
-                            if (_state.value.currentTrack?.id == track.id && !_state.value.isPlaying) {
+                        resetStallRecoveryState()
+                        scope.launch(Dispatchers.Main) {
+                            delay(450L)
+                            val latest = _state.value
+                            val player = exoPlayer
+                            val stillNeedsRecovery = latest.currentTrack?.id == track.id &&
+                                (!latest.isPlaying || player?.playbackState == Player.STATE_BUFFERING)
+                            if (stillNeedsRecovery && loadJob?.isActive != true) {
+                                Log.i(TAG, "Network restored/switched; refreshing ${track.id} at ${resumeAt}ms")
+                                evictStreamCache(track)
                                 loadCurrentTrack(
                                     autoPlay = true,
                                     startPositionMs = resumeAt,
@@ -491,18 +536,31 @@ class PlaybackController(
             return
         }
         val current = st.currentTrack
-        if (current != null && (st.error != null || player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE)) {
-            val hadError = st.error != null
-            if (hadError && current.source != SourceOrigin.LOCAL) {
+        val stuckBuffering = current != null &&
+            current.source != SourceOrigin.LOCAL &&
+            player.playbackState == Player.STATE_BUFFERING &&
+            player.playWhenReady &&
+            bufferingStallMs >= 4_000L &&
+            loadJob?.isActive != true
+        if (current != null && (st.error != null || stuckBuffering || player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE)) {
+            val forceRefresh = st.error != null || stuckBuffering
+            if (forceRefresh && current.source != SourceOrigin.LOCAL) {
                 evictStreamCache(current)
             }
             recoveryState = null
+            resetStallRecoveryState()
             interruptedByNetwork = false
-            loadCurrentTrack(autoPlay = true, startPositionMs = st.positionMs, bypassCache = hadError)
+            loadCurrentTrack(
+                autoPlay = true,
+                startPositionMs = st.positionMs,
+                preferAlternateSource = stuckBuffering,
+                bypassCache = forceRefresh,
+            )
             return
         }
-        if (player.isPlaying) {
+        if (player.isPlaying || (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady)) {
             interruptedByNetwork = false
+            bufferingStallMs = 0L
             player.pause()
         } else {
             ensureNormalVolumeIfNotFading()
@@ -639,6 +697,11 @@ class PlaybackController(
 
     fun seekTo(positionMs: Long) {
         val clamped = positionMs.coerceAtLeast(0L)
+        bufferingStallMs = 0L
+        if (stallRecoveryAttempts > 0) {
+            stallRecoveryAttempts = 0
+            stallRecoveryTrackId = null
+        }
         exoPlayer?.seekTo(clamped)
         _state.update { it.copy(positionMs = clamped) }
     }
@@ -956,16 +1019,18 @@ class PlaybackController(
         stageNextJob?.cancel()
         clearStagedNextState()
         ensureConnected(promoteForeground = autoPlay)
+        val generation = loadGeneration.incrementAndGet()
         if (!isRecovery) {
             playedAccumulatedMs = 0L
             lastRecordedTrackId = null
             prefetchedForTrackId = null
-            bufferingStallMs = 0L
-            stallRecoveryTrackId = null
+            resetStallRecoveryState()
             sponsorFetchJob?.cancel()
             sponsorSegmentsTrackId = null
             activeSponsorSegments = emptyList()
             skippedSponsorSegments.clear()
+        } else {
+            bufferingStallMs = 0L
         }
 
         loadJob = scope.launch {
@@ -998,7 +1063,7 @@ class PlaybackController(
                     .createMediaSource(offlineItem)
                 _state.update { it.copy(activeSource = SourceOrigin.LOCAL) }
                 withContext(Dispatchers.Main) {
-                    if (_state.value.currentTrack?.id != track.id) return@withContext
+                    if (loadGeneration.get() != generation || _state.value.currentTrack?.id != track.id) return@withContext
                     ensureNormalVolumeIfNotFading()
                     player.setMediaSource(offlineSource, startPositionMs)
                     player.prepare()
@@ -1026,7 +1091,7 @@ class PlaybackController(
                     .createMediaSource(item)
                 _state.update { it.copy(activeSource = SourceOrigin.LOCAL) }
                 withContext(Dispatchers.Main) {
-                    if (_state.value.currentTrack?.id != track.id) return@withContext
+                    if (loadGeneration.get() != generation || _state.value.currentTrack?.id != track.id) return@withContext
                     ensureNormalVolumeIfNotFading()
                     player.setMediaSource(localSource, startPositionMs)
                     player.prepare()
@@ -1050,6 +1115,9 @@ class PlaybackController(
                 )
             }
 
+            if (loadGeneration.get() != generation || _state.value.currentTrack?.id != track.id) {
+                return@launch
+            }
             if (stream == null) {
                 interruptedByNetwork = true
                 networkResumePositionMs = startPositionMs
@@ -1076,7 +1144,7 @@ class PlaybackController(
             val mediaSource = buildMediaSource(track.id, stream, metadata)
 
             withContext(Dispatchers.Main) {
-                if (_state.value.currentTrack?.id != track.id) return@withContext
+                if (loadGeneration.get() != generation || _state.value.currentTrack?.id != track.id) return@withContext
                 ensureNormalVolumeIfNotFading()
                 if (startPositionMs > 0L) {
                     player.setMediaSource(mediaSource, startPositionMs)
@@ -1592,15 +1660,15 @@ class PlaybackController(
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(12_000)
             .apply {
                 if (extraProps.isNotEmpty()) {
                     setDefaultRequestProperties(extraProps)
                 }
             }
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
-        val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(6)
+        val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(3)
 
         return when (stream.manifest) {
             StreamManifest.HLS -> {
@@ -1736,7 +1804,7 @@ class PlaybackController(
                     }
 
                     val current = _state.value.currentTrack
-                    // Mid-song network stall watchdog: auto force-refresh & resume at exact position if buffering stalls
+                    // Bounded buffering stall recovery state machine (prevents infinite buffering)
                     if (player.playbackState == Player.STATE_BUFFERING &&
                         player.playWhenReady &&
                         current != null &&
@@ -1744,19 +1812,46 @@ class PlaybackController(
                         loadJob?.isActive != true
                     ) {
                         bufferingStallMs += 250L
-                        if (bufferingStallMs >= STALL_RECOVERY_TIMEOUT_MS && stallRecoveryTrackId != current.id) {
-                            bufferingStallMs = 0L
+                        val nowElapsed = SystemClock.elapsedRealtime()
+                        if (stallRecoveryTrackId != current.id ||
+                            (lastStallRecoveryAtMs > 0L && nowElapsed - lastStallRecoveryAtMs > RECOVERY_WINDOW_MS)
+                        ) {
                             stallRecoveryTrackId = current.id
+                            stallRecoveryAttempts = 0
+                        }
+                        if (bufferingStallMs >= STALL_RECOVERY_TIMEOUT_MS) {
+                            bufferingStallMs = 0L
                             val resumeAt = pos.coerceAtLeast(0L)
-                            Log.w(TAG, "Mid-song network stall detected for ${current.id} at ${resumeAt}ms; force-refreshing stream")
-                            evictStreamCache(current)
-                            loadCurrentTrack(
-                                autoPlay = true,
-                                startPositionMs = resumeAt,
-                                isRecovery = true,
-                                preferAlternateSource = false,
-                                bypassCache = true,
-                            )
+                            if (stallRecoveryAttempts < MAX_RECOVERIES) {
+                                stallRecoveryAttempts++
+                                lastStallRecoveryAtMs = nowElapsed
+                                val useAlternate = stallRecoveryAttempts >= 2
+                                Log.w(
+                                    TAG,
+                                    "Buffering stall #${stallRecoveryAttempts}/$MAX_RECOVERIES for ${current.id} at ${resumeAt}ms (alternate=$useAlternate)",
+                                )
+                                evictStreamCache(current)
+                                loadCurrentTrack(
+                                    autoPlay = true,
+                                    startPositionMs = resumeAt,
+                                    isRecovery = true,
+                                    preferAlternateSource = useAlternate,
+                                    bypassCache = true,
+                                )
+                            } else {
+                                // All automatic stall recoveries exhausted: stop infinite spinner and surface actionable retry
+                                Log.e(TAG, "Buffering stall retries exhausted for ${current.id} at ${resumeAt}ms; halting spinner")
+                                interruptedByNetwork = true
+                                networkResumePositionMs = resumeAt
+                                player.pause()
+                                _state.update {
+                                    it.copy(
+                                        isBuffering = false,
+                                        isPlaying = false,
+                                        error = "Connection stalled while buffering. Tap here or Play to retry.",
+                                    )
+                                }
+                            }
                         }
                     } else {
                         bufferingStallMs = 0L
@@ -2017,8 +2112,7 @@ class PlaybackController(
         prefetchedForTrackId = null
         recoveryState = null
         consecutiveFailures = 0
-        bufferingStallMs = 0L
-        stallRecoveryTrackId = null
+        resetStallRecoveryState()
 
         _state.update {
             it.copy(
@@ -2027,7 +2121,7 @@ class PlaybackController(
                 durationMs = nextTrack.durationMs,
                 heardFormat = inferredFormat,
                 activeSource = resolvedSource,
-                isBuffering = false,
+                isBuffering = exoPlayer?.playbackState == Player.STATE_BUFFERING,
                 error = null,
             )
         }
