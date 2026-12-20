@@ -1,10 +1,10 @@
 {
-  "latestVersion": "4.1.2",
-  "latestVersionCode": 3810028,
+  "latestVersion": "4.1.3",
+  "latestVersionCode": 3810029,
   "releaseNotes": [
-    "Smart Vibe, Language & Era Autoplay (SmartRadioEngine) keeping Hindi, Bengali, Punjabi, English, and Anime cues locked with artist diversity",
-    "Resilient multi-client YouTube resolver (ANDROID_VR, IOS, TVHTML5, Piped/Invidious), JioSaavn direct/decrypted fallback, and automatic 403/IO stream recovery",
-    "Support for Alisa Beats Web 'Open in App' deep links (alisabeats://play?q=...)"
+    "Bounded buffering stall recovery with automatic alternate-source fallback and clickable retry banner",
+    "Parallel YouTube stream resolver and mirror cooldown for faster track starts",
+    "Automatic playback resume on Wi-Fi to mobile data handoffs and tuned ExoPlayer buffering"
   ],
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk"
