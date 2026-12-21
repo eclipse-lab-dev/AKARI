@@ -122,6 +122,9 @@ import com.example.model.Track
 import com.example.ui.design.AurisArtwork
 import com.example.ui.design.GlassPillButton
 import com.example.ui.theme.AurisColors
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.rememberInfiniteTransition
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.AurisMotion
 import com.example.ui.theme.AurisType
 import com.example.ui.theme.LiquidGlassTokens
@@ -222,6 +225,22 @@ fun NowPlayingSheet(
         }
     }
 
+    val reduceMotion = LocalReduceMotion.current
+    val ambientPulse = if (!reduceMotion && playback.isPlaying) {
+        val transition = rememberInfiniteTransition(label = "np_ambient_pulse")
+        transition.animateFloat(
+            initialValue = 0.86f,
+            targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "np_ambient_breath",
+        ).value
+    } else {
+        1.0f
+    }
+
     // Expressive morphing corner radius on Play/Pause orb
     val playOrbRadius by animateDpAsState(
         targetValue = if (playback.isPlaying) 22.dp else 32.dp,
@@ -272,15 +291,31 @@ fun NowPlayingSheet(
                 seed = track.id,
                 modifier = blurModifier,
             )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val glowRadius = size.maxDimension * 0.62f * ambientPulse
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AurisColors.Accent.copy(alpha = if (playback.isPlaying) 0.24f else 0.14f),
+                            AurisColors.GlowSecondary.copy(alpha = if (playback.isPlaying) 0.12f else 0.06f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.50f, size.height * 0.42f),
+                        radius = glowRadius,
+                    ),
+                    center = Offset(size.width * 0.50f, size.height * 0.42f),
+                    radius = glowRadius,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to Color(0x2609132B),
-                            0.55f to Color(0x7309132B),
-                            0.96f to Color(0xFF09132B),
-                            1.00f to Color(0xFF09132B),
+                            0.00f to AurisColors.Void.copy(alpha = 0.18f),
+                            0.55f to AurisColors.Void.copy(alpha = 0.48f),
+                            0.96f to AurisColors.Void,
+                            1.00f to AurisColors.Void,
                         ),
                     ),
             )
@@ -585,14 +620,16 @@ fun NowPlayingSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            val haloAlpha = if (playback.isPlaying) (0.36f * ambientPulse).coerceAtMost(0.46f) else 0.22f
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0x5CE9B8FF),
-                                        Color(0x2EF9A8D4),
+                                        AurisColors.Accent.copy(alpha = haloAlpha),
+                                        AurisColors.GlowSecondary.copy(alpha = haloAlpha * 0.55f),
                                         Color.Transparent,
                                     ),
                                 ),
+                                radius = (size.minDimension / 2f) * (if (playback.isPlaying) ambientPulse.coerceAtMost(1.08f) else 0.96f),
                             )
                         }
                         val orbShape = RoundedCornerShape(playOrbRadius)
@@ -1171,7 +1208,7 @@ private fun SleepTimerSheet(
         sheetState = sheetState,
         containerColor = AurisColors.OpaqueSheet,
         contentColor = AurisColors.Ink,
-        scrimColor = Color(0xCC0D1226),
+        scrimColor = AurisColors.VoidBottom.copy(alpha = 0.82f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
             Column(
@@ -1208,7 +1245,7 @@ private fun SleepTimerSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "SLEEP TIMER",
+                        text = "DREAM MODE · SLEEP TIMER",
                         style = AurisType.MicroCaps.copy(fontSize = 12.sp, color = AurisColors.Accent),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -416,7 +416,7 @@ fun LibraryScreen(
             )
 
             Text(
-                text = "My Music",
+                text = "My Universe",
                 style = AurisType.SectionHeader.copy(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,

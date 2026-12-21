@@ -170,7 +170,7 @@ fun ProfileScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Profile",
+                text = "My Sound",
                 style = AurisType.WordmarkScript.copy(
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,

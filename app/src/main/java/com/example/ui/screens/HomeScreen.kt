@@ -192,8 +192,8 @@ fun HomeScreen(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF38BDF8).copy(alpha = 0.14f),
-                        Color(0xFF38BDF8).copy(alpha = 0.05f),
+                        AurisColors.Accent.copy(alpha = if (isAmoled) 0.10f else 0.16f),
+                        AurisColors.GlowSecondary.copy(alpha = if (isAmoled) 0.03f else 0.06f),
                         Color.Transparent,
                     ),
                     center = glowCenter,
@@ -269,22 +269,34 @@ fun HomeScreen(
                 contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                // Dynamic First-Name Greeting directly below Header
+                // Dynamic First-Name Greeting & Alya Beat Tagline directly below Header
                 item(key = "home_greeting") {
-                    Text(
-                        text = greetingText,
-                        style = AurisType.SectionEditorial.copy(
-                            fontSize = 28.sp,
-                            lineHeight = 34.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AurisColors.TextPrimary,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp)
-                            .testTag("home_greeting_text"),
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = greetingText,
+                            style = AurisType.SectionEditorial.copy(
+                                fontSize = 28.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AurisColors.TextPrimary,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("home_greeting_text"),
+                        )
+                        Text(
+                            text = "Sound first. Everything else quiet.",
+                            style = AurisType.TrackSubtitle.copy(
+                                fontSize = 12.sp,
+                                color = AurisColors.InkSecondary,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 if (showEclipseBanner) {
@@ -626,7 +638,7 @@ private fun DiscoverWeeklyHeroCard(
                     colors = listOf(
                         Color.White.copy(alpha = 0.24f),
                         Color.Transparent,
-                        Color(0xFF09132B).copy(alpha = 0.08f),
+                        AurisColors.Void.copy(alpha = 0.08f),
                     ),
                 ),
                 shape = cardShape,

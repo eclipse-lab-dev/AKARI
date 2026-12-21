@@ -125,6 +125,15 @@ fun LyricsOverlay(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
+                        text = "LYRIC FLOW",
+                        style = AurisType.MicroCaps.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AurisColors.Accent,
+                        ),
+                        maxLines = 1,
+                    )
+                    Text(
                         text = track.title,
                         style = AurisType.TrackTitle.copy(
                             fontSize = 16.sp,
