@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
@@ -112,7 +113,7 @@ fun HomeScreen(
     onOpenBrowse: (String, String?, String) -> Unit,
     onOpenCharts: () -> Unit,
     onOpenMoods: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenTheme: () -> Unit = {},
+    onOpenTheme: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     googleEmail: String = "",
@@ -242,6 +243,12 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        HomeHeaderCircleAction(
+                            icon = Icons.Rounded.Palette,
+                            contentDescription = "Appearance Studio",
+                            onClick = onOpenTheme,
+                            testTag = "home_theme_button",
+                        )
                         HomeHeaderCircleAction(
                             icon = Icons.Rounded.Search,
                             contentDescription = "Search",

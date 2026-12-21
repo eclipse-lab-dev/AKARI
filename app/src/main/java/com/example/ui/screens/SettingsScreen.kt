@@ -393,6 +393,15 @@ private fun SettingsRootMenu(
                 )
             }
         }
+        item(key = "cat_appearance") {
+            SettingsCategoryCard(
+                icon = Icons.Rounded.Palette,
+                title = "Appearance Studio",
+                subtitle = "${AurisPaletteTheme.byId(settings.themeId).label} · 6 themes, wallpapers & motion",
+                onClick = { onSelectCategory(SettingsDestination.ThemeAppearance) },
+                testTag = "settings_category_appearance",
+            )
+        }
         item(key = "cat_audio") {
             SettingsCategoryCard(
                 icon = Icons.Rounded.Equalizer,

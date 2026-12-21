@@ -150,10 +150,19 @@ fun ThemeScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            val baseDim = settings.wallpaperDim.coerceIn(0.62f, 0.90f)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0.25f, 0.88f))),
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                AurisColors.CanvasTop.copy(alpha = baseDim),
+                                AurisColors.CanvasMid.copy(alpha = (baseDim + 0.12f).coerceAtMost(0.92f)),
+                                AurisColors.VoidBottom.copy(alpha = (baseDim + 0.18f).coerceAtMost(0.96f)),
+                            ),
+                        ),
+                    ),
             )
         }
 
@@ -330,7 +339,7 @@ fun ThemeScreen(
                                     NeonSlider(
                                         value = settings.wallpaperDim,
                                         onValueChange = onChangeWallpaperDim,
-                                        valueRange = 0.25f..0.88f,
+                                        valueRange = 0.45f..0.92f,
                                     )
                                     Row(
                                         modifier = Modifier
