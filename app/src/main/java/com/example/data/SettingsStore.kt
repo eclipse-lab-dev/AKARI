@@ -149,7 +149,7 @@ class SettingsStore(context: Context) {
         addonBaseUrl = prefs.getString("addon_url", "") ?: "",
         cardMetallicSilver = prefs.getBoolean("card_silver", false),
         spotifyLinks = decodeSpotifyLinks(prefs.getStringSet("spotify_links", emptySet()).orEmpty()),
-        themeId = AurisPaletteTheme.byId(prefs.getString("theme_id", AurisPaletteTheme.AMOLED_GHOST.id)).id,
+        themeId = AurisPaletteTheme.byId(prefs.getString("theme_id", AurisPaletteTheme.ALYA_OBSIDIAN.id)).id,
         fontStyleId = prefs.getString("font_style_id", "modern") ?: "modern",
         wallpaperPresetId = AurisWallpaperPreset.byId(prefs.getString("wallpaper_preset_id", AurisWallpaperPreset.NONE.id)).id,
         wallpaperPath = prefs.getString("wallpaper_path", "") ?: "",
