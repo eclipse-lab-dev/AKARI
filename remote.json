@@ -1,10 +1,10 @@
 {
-  "latestVersion": "4.1.3",
-  "latestVersionCode": 3810029,
+  "latestVersion": "4.1.4",
+  "latestVersionCode": 3810030,
   "releaseNotes": [
-    "Bounded buffering stall recovery with automatic alternate-source fallback and clickable retry banner",
-    "Parallel YouTube stream resolver and mirror cooldown for faster track starts",
-    "Automatic playback resume on Wi-Fi to mobile data handoffs and tuned ExoPlayer buffering"
+    "Auto-Detect Output Device EQ (Bluetooth speakers, earbuds, wired, USB-C, and phone speaker)",
+    "Per-device saved EQ memory with automatic profile switching",
+    "Cleaner Equaliser UI with optional Manual Device Override"
   ],
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk"
