@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(com.example.ui.theme.AurisColors.AlyaCanvasGradient),
+                        .background(com.example.ui.theme.AurisColors.BackgroundBrush),
                 ) {
                     MaintenanceGate {
                         AurisShell(vm = vm)
