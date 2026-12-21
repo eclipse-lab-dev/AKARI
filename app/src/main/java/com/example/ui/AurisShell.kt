@@ -138,6 +138,10 @@ import com.example.ui.screens.QueueOverlay
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpotifyBridgeOverlay
 import com.example.ui.screens.ThemeScreen
+import com.example.ui.screens.WallpaperBackdropLayer
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
 import com.example.ui.screens.TrackMenuOverlay
 import com.example.ui.screens.UpdateAvailableOverlay
 import com.example.ui.theme.AurisColors
@@ -234,6 +238,11 @@ fun AurisShell(vm: AurisViewModel) {
         if (granted) vm.refreshLocalAudio()
     }
 
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) vm.saveCustomWallpaper(uri)
+    }
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* MediaSession foreground notification displays once granted */ }
@@ -298,7 +307,10 @@ fun AurisShell(vm: AurisViewModel) {
         audioPermLauncher.launch(perm)
     }
 
-    AurisColors.hasCustomWallpaper = false
+    val customWallpaperFile = remember(settings.wallpaperPath) {
+        if (settings.wallpaperPath.isNotBlank()) File(settings.wallpaperPath).takeIf { it.exists() } else null
+    }
+    AurisColors.hasCustomWallpaper = customWallpaperFile != null
 
     if (!settings.welcomeDone) {
         OnboardingScreen(
@@ -386,6 +398,23 @@ fun AurisShell(vm: AurisViewModel) {
             .fillMaxSize()
             .background(AurisColors.AlyaCanvasGradient),
     ) {
+        // Global Wallpaper Backdrop Layer (applies across the entire app)
+        if (customWallpaperFile != null) {
+            AsyncImage(
+                model = customWallpaperFile,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0.25f, 0.88f))),
+            )
+        } else if (settings.wallpaperPresetId != com.example.ui.theme.AurisWallpaperPreset.NONE.id) {
+            WallpaperBackdropLayer(presetId = settings.wallpaperPresetId)
+        }
+
         // Primary Content Canvas (Room or Detail Route)
         if (activeDetail != null) {
             when (activeDetail) {
@@ -541,7 +570,7 @@ fun AurisShell(vm: AurisViewModel) {
                     onOpenMusicFolders = { vm.openDetail(DetailRoute.MusicFolders) },
                     onOpenSpotifyBridge = vm::openSpotifyBridge,
                     onOpenLabs = { showLabs = true },
-                    onPickWallpaper = {},
+                    onPickWallpaper = { wallpaperPickerLauncher.launch("image/*") },
                     onClearWallpaper = vm::clearCustomWallpaper,
                     onToggleAutoMatchWallpaperTheme = vm::setAutoMatchWallpaperTheme,
                     onCheckUpdates = {
@@ -568,10 +597,11 @@ fun AurisShell(vm: AurisViewModel) {
                     onBack = { vm.popDetail() },
                     onSelectTheme = { themeId -> vm.updateSettings { it.copy(themeId = themeId) } },
                     onSelectWallpaperPreset = vm::selectWallpaperPreset,
-                    onPickCustomWallpaper = {},
+                    onPickCustomWallpaper = { wallpaperPickerLauncher.launch("image/*") },
                     onClearCustomWallpaper = vm::clearCustomWallpaper,
                     onToggleAutoMatchWallpaperTheme = vm::setAutoMatchWallpaperTheme,
                     onChangeWallpaperDim = { dim -> vm.updateSettings { it.copy(wallpaperDim = dim) } },
+                    onToggleReduceMotion = { enabled -> vm.updateSettings { it.copy(reduceMotion = enabled) } },
                 )
                 DetailRoute.Equaliser -> EqualiserScreen(
                     enabled = eqEnabled,
@@ -805,8 +835,8 @@ fun AurisShell(vm: AurisViewModel) {
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xEB040711),
-                                Color(0xFF040711),
+                                AurisColors.VoidBottom.copy(alpha = 0.92f),
+                                AurisColors.VoidBottom,
                             ),
                         ),
                     ),
@@ -1249,8 +1279,8 @@ private fun MiniPlayerBar(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0x5CE9B8FF),
-                            Color(0x2EF9A8D4),
+                            AurisColors.Accent.copy(alpha = 0.36f),
+                            AurisColors.GlowSecondary.copy(alpha = 0.18f),
                             Color.Transparent,
                         ),
                     ),
