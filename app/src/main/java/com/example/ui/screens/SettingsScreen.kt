@@ -1988,6 +1988,10 @@ fun EqualiserScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val eqStore = remember(context) { (context.applicationContext as? com.example.AurisApp)?.equaliserStore }
+    val autoDetectEnabled by (eqStore?.autoDetectEnabled ?: kotlinx.coroutines.flow.MutableStateFlow(true)).collectAsState()
+    val detectedOutput by (eqStore?.detectedOutput ?: kotlinx.coroutines.flow.MutableStateFlow(com.example.data.DetectedAudioOutput())).collectAsState()
+    var showManualHeadphones by rememberSaveable { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -2098,7 +2102,48 @@ fun EqualiserScreen(
             }
         }
 
-        // Quick Actions: Reset to Default Featured + Import AutoEq / Wavelet
+        // Auto-Detect Connected Output Device (Bluetooth Speaker / Earbuds / Wired / Phone Speaker)
+        item(key = "eq_auto_detect_card") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .liquidGlass(shape = RoundedCornerShape(24.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "AUTO-DETECT OUTPUT", style = AurisType.MicroCaps)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = detectedOutput.displayName,
+                            style = AurisType.TrackTitle.copy(fontSize = 17.sp),
+                        )
+                        val modeNote = when {
+                            !autoDetectEnabled -> "Manual mode · auto-switch paused"
+                            detectedOutput.isSavedForDevice -> "${detectedOutput.categoryLabel} · Saved for this device"
+                            else -> "${detectedOutput.categoryLabel} · Auto-matched EQ"
+                        }
+                        Text(
+                            text = modeNote,
+                            style = AurisType.TrackSubtitle,
+                        )
+                    }
+                    PillToggle(
+                        checked = autoDetectEnabled,
+                        onCheckedChange = { on -> eqStore?.setAutoDetectEnabled(on) },
+                        testTag = "eq_auto_detect_toggle",
+                    )
+                }
+            }
+        }
+
+        // Quick Actions: Re-detect Device + Import AutoEq / Wavelet
         item(key = "eq_actions") {
             Row(
                 modifier = Modifier
@@ -2107,10 +2152,14 @@ fun EqualiserScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 GlassPillButton(
-                    text = "Default Featured",
-                    filled = selectedId == EqualiserStore.DEFAULT_FEATURED_ID && enabled,
-                    onClick = { onSelectProfile(EqualiserStore.DEFAULT_FEATURED_ID) },
-                    testTag = "eq_default_featured_button",
+                    text = "Re-detect",
+                    leadingIcon = Icons.Rounded.Refresh,
+                    filled = autoDetectEnabled && enabled,
+                    onClick = {
+                        eqStore?.refreshDetectedOutput(applyIfEnabled = true, forceEnable = true)
+                        Toast.makeText(context, "Detected: ${eqStore?.detectedOutput?.value?.displayName ?: "Output"}", Toast.LENGTH_SHORT).show()
+                    },
+                    testTag = "eq_redetect_button",
                     modifier = Modifier.weight(1f),
                 )
                 GlassPillButton(
@@ -2150,64 +2199,94 @@ fun EqualiserScreen(
             )
         }
 
-        // Default Featured Headphones & Devices (pinned BEFORE Apple & other brands!)
-        if (defaultFeatured.isNotEmpty()) {
-            item(key = "eq_default_featured_header") {
-                EditorialSectionHeader(
-                    title = "Default Featured",
-                    strapline = "RECOMMENDED FOR ANY HEADPHONES · BEFORE BRAND LIST",
-                )
-            }
-            items(defaultFeatured, key = { it.id }) { profile ->
-                EqProfileRow(
-                    profile = profile,
-                    selected = profile.id == selectedId && enabled,
-                    featured = true,
-                    onClick = { onSelectProfile(profile.id) },
+        // Optional Manual Headphone Override (hidden by default since Auto-Detect handles devices cleanly)
+        item(key = "eq_manual_override_toggle") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .liquidGlass(shape = RoundedCornerShape(20.dp))
+                    .clickable { showManualHeadphones = !showManualHeadphones }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (showManualHeadphones) "Hide Manual Device List" else "Manual Device Override",
+                        style = AurisType.TrackTitle,
+                    )
+                    Text(
+                        text = "Optional · pick a specific speaker or headphone preset",
+                        style = AurisType.TrackSubtitle,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = AurisColors.InkSecondary,
                 )
             }
         }
 
-        // Brand AutoEq Headphones (Apple, Sony, Sennheiser, etc.) + Filter Search
-        item(key = "eq_hp_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                EditorialSectionHeader(
-                    title = "Headphones",
-                    strapline = "APPLE, SONY, SENNHEISER & AUTOEQ · ${filteredHeadphones.size}",
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .height(48.dp)
-                        .aurisGlass(CircleShape)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = AurisColors.InkSecondary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (search.isEmpty()) {
-                            Text("Filter Default, Apple, Sony, Sennheiser…", style = AurisType.TrackSubtitle)
+        if (showManualHeadphones) {
+            if (defaultFeatured.isNotEmpty()) {
+                item(key = "eq_default_featured_header") {
+                    EditorialSectionHeader(
+                        title = "Device Presets",
+                        strapline = "SPEAKER · EARBUDS · WIRED",
+                    )
+                }
+                items(defaultFeatured, key = { it.id }) { profile ->
+                    EqProfileRow(
+                        profile = profile,
+                        selected = profile.id == selectedId && enabled,
+                        featured = true,
+                        onClick = { onSelectProfile(profile.id) },
+                    )
+                }
+            }
+
+            item(key = "eq_hp_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EditorialSectionHeader(
+                        title = "Brand AutoEq",
+                        strapline = "OPTIONAL MANUAL LIST · ${filteredHeadphones.size}",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .height(48.dp)
+                            .aurisGlass(CircleShape)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = AurisColors.InkSecondary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (search.isEmpty()) {
+                                Text("Search specific model…", style = AurisType.TrackSubtitle)
+                            }
+                            BasicTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                singleLine = true,
+                                textStyle = AurisType.TrackTitle,
+                                cursorBrush = SolidColor(AurisColors.Ink),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
-                        BasicTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            singleLine = true,
-                            textStyle = AurisType.TrackTitle,
-                            cursorBrush = SolidColor(AurisColors.Ink),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
                 }
             }
-        }
-        items(filteredHeadphones, key = { it.id }) { profile ->
-            EqProfileRow(
-                profile = profile,
-                selected = profile.id == selectedId && enabled,
-                onClick = { onSelectProfile(profile.id) },
-            )
+            items(filteredHeadphones, key = { it.id }) { profile ->
+                EqProfileRow(
+                    profile = profile,
+                    selected = profile.id == selectedId && enabled,
+                    onClick = { onSelectProfile(profile.id) },
+                )
+            }
         }
 
         item(key = "eq_bottom_spacer") {
