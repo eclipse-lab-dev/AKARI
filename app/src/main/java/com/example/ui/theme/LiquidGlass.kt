@@ -18,80 +18,94 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Pure Compose Liquid Glass primitives for Alya Beat Special Edition (v4.1.1):
- * - Crisp Deep Midnight Slate (#0E172E at 88%-92% alpha) surface fills
- * - Diagonal luminous frost-cyan (#7DD3FC at 16%-22% alpha) specular rim border
- * - High-opacity (94%+) midnight-slate dock variant with zero text bleed-through
- * - Solid #0E162B opaque modal sheet top-rim highlight
+ * Theme-reactive Pure Compose Liquid Glass primitives for Alya Beat:
+ * - Adapts surface fills, specular rims, dock bases, and top highlights to the active theme
+ * - Preserves crisp AMOLED contrast on Phantom AMOLED (#000000) and luminous frost glass on Frost Sakura
+ * - High-opacity dock variant prevents list bleed-through while keeping subtle glass depth
  */
 object LiquidGlassTokens {
-    val FillBrush: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF0E172E).copy(alpha = 0.88f),
-            Color(0xFF0B1328).copy(alpha = 0.90f),
-            Color(0xFF060B1A).copy(alpha = 0.92f),
-        ),
-    )
+    val FillBrush: Brush
+        get() {
+            val baseAlpha = if (AurisColors.IsAmoled) 0.94f else 0.88f
+            val midAlpha = if (AurisColors.IsAmoled) 0.96f else 0.91f
+            val botAlpha = if (AurisColors.IsAmoled) 0.98f else 0.94f
+            return Brush.verticalGradient(
+                colors = listOf(
+                    AurisColors.Surface.copy(alpha = baseAlpha),
+                    AurisColors.SurfaceElevated.copy(alpha = midAlpha),
+                    AurisColors.CanvasMid.copy(alpha = botAlpha),
+                ),
+            )
+        }
 
-    val DockOpaqueBaseBrush: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF0E172E).copy(alpha = 0.94f),
-            Color(0xFF09132B).copy(alpha = 0.96f),
-            Color(0xFF040711).copy(alpha = 0.98f),
-        ),
-    )
+    val DockOpaqueBaseBrush: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                AurisColors.Surface.copy(alpha = 0.95f),
+                AurisColors.Void.copy(alpha = 0.97f),
+                AurisColors.VoidBottom.copy(alpha = 0.99f),
+            ),
+        )
 
-    val DockTopSpecularBrush: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.14f),
-            Color.Transparent,
-            Color.Transparent,
-        ),
-    )
+    val DockTopSpecularBrush: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                AurisColors.AlyaFrostBlue.copy(alpha = 0.14f),
+                Color.Transparent,
+                Color.Transparent,
+            ),
+        )
 
-    val SpecularRimBrush: Brush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.16f),
-            Color(0xFF7DD3FC).copy(alpha = 0.16f),
-        ),
-    )
+    val SpecularRimBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(
+                AurisColors.AlyaFrostBlue.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.16f),
+                AurisColors.Accent.copy(alpha = 0.18f),
+            ),
+        )
 
-    val DockRimBrush: Brush = SpecularRimBrush
+    val DockRimBrush: Brush
+        get() = SpecularRimBrush
 
-    val ActiveRimBrush: Brush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.56f),
-            Color.White.copy(alpha = 0.36f),
-            Color(0xFF38BDF8).copy(alpha = 0.38f),
-        ),
-    )
+    val ActiveRimBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(
+                AurisColors.Accent.copy(alpha = 0.60f),
+                Color.White.copy(alpha = 0.36f),
+                AurisColors.GlowSecondary.copy(alpha = 0.42f),
+            ),
+        )
 
-    val LavenderBadgeFill: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0x3E7DD3FC),
-            Color(0x2838BDF8),
-            Color(0x18BAE6FD),
-        ),
-    )
+    val LavenderBadgeFill: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                AurisColors.Accent.copy(alpha = 0.24f),
+                AurisColors.GlowSecondary.copy(alpha = 0.16f),
+                AurisColors.AlyaFrostBlue.copy(alpha = 0.10f),
+            ),
+        )
 
-    val LavenderBadgeRim: Brush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.34f),
-            Color.White.copy(alpha = 0.24f),
-            Color(0xFF38BDF8).copy(alpha = 0.18f),
-        ),
-    )
+    val LavenderBadgeRim: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(
+                AurisColors.Accent.copy(alpha = 0.36f),
+                Color.White.copy(alpha = 0.24f),
+                AurisColors.GlowSecondary.copy(alpha = 0.20f),
+            ),
+        )
 
-    val OpaqueSheetTopRimBrush: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.28f),
-            Color.White.copy(alpha = 0.14f),
-            Color.Transparent,
-        ),
-    )
+    val OpaqueSheetTopRimBrush: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                AurisColors.Accent.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.14f),
+                Color.Transparent,
+            ),
+        )
 
-    val SpecularBorderStroke: BorderStroke = BorderStroke(1.dp, SpecularRimBrush)
+    val SpecularBorderStroke: BorderStroke
+        get() = BorderStroke(1.dp, SpecularRimBrush)
 }
 
 fun Modifier.liquidGlass(

@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -13,8 +14,6 @@ import androidx.compose.ui.graphics.Color
 val LocalLiquidGlass = staticCompositionLocalOf { true }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
-
-private val TransitionSpec = tween<Color>(durationMillis = 320)
 
 @Composable
 fun AurisTheme(
@@ -34,32 +33,34 @@ fun AurisTheme(
         AurisType.fontStyle = activeFont
     }
 
-    val p = AlyaFrostSakuraPalette
+    val p = activeTheme.palette
     val targetAccent = AurisColors.remoteAccentOverride ?: p.accent
+    val transitionSpec = if (reduceMotion) snap<Color>() else tween<Color>(durationMillis = 320)
 
-    val canvasTop by animateColorAsState(p.canvasTop, TransitionSpec, label = "theme_bg_top")
-    val canvasMid by animateColorAsState(p.canvasMid, TransitionSpec, label = "theme_bg_mid")
-    val canvasBottom by animateColorAsState(p.canvasBottom, TransitionSpec, label = "theme_bg_bottom")
-    val background by animateColorAsState(p.canvas, TransitionSpec, label = "theme_bg")
-    val cardSurface by animateColorAsState(p.surface, TransitionSpec, label = "theme_card_surface")
-    val pillVariantSurface by animateColorAsState(p.surfaceVariant, TransitionSpec, label = "theme_variant_surface")
-    val opaqueSheetSurface by animateColorAsState(p.surfaceRaised, TransitionSpec, label = "theme_opaque_surface")
-    val softHighlight by animateColorAsState(p.softHighlight, TransitionSpec, label = "theme_soft_hi")
-    val softShadow by animateColorAsState(p.softShadow, TransitionSpec, label = "theme_soft_sh")
-    val primary by animateColorAsState(targetAccent, TransitionSpec, label = "theme_primary")
-    val secondary by animateColorAsState(p.glowSecondary, TransitionSpec, label = "theme_secondary")
-    val onBackground by animateColorAsState(p.primary, TransitionSpec, label = "theme_on_bg")
-    val onSurface by animateColorAsState(p.primary, TransitionSpec, label = "theme_on_surface")
-    val onSurfaceVariant by animateColorAsState(p.secondary, TransitionSpec, label = "theme_on_surface_variant")
-    val tertiaryText by animateColorAsState(p.tertiary, TransitionSpec, label = "theme_tertiary")
-    val faint by animateColorAsState(p.faint, TransitionSpec, label = "theme_faint")
-    val outline by animateColorAsState(p.hairline, TransitionSpec, label = "theme_outline")
-    val outlineVariant by animateColorAsState(p.edge, TransitionSpec, label = "theme_outline_variant")
-    val primaryContainer by animateColorAsState(p.primaryContainer, TransitionSpec, label = "theme_primary_container")
-    val onPrimaryContainer by animateColorAsState(p.onPrimaryContainer, TransitionSpec, label = "theme_on_primary_container")
-    val errorColor by animateColorAsState(AurisColors.WarningAmber, TransitionSpec, label = "theme_error")
-    val errorContainer by animateColorAsState(AurisColors.WarningContainer, TransitionSpec, label = "theme_error_container")
-    val scrimColor by animateColorAsState(Color(0xCC0D1226), TransitionSpec, label = "theme_scrim")
+    val canvasTop by animateColorAsState(p.canvasTop, transitionSpec, label = "theme_bg_top")
+    val canvasMid by animateColorAsState(p.canvasMid, transitionSpec, label = "theme_bg_mid")
+    val canvasBottom by animateColorAsState(p.canvasBottom, transitionSpec, label = "theme_bg_bottom")
+    val background by animateColorAsState(p.canvas, transitionSpec, label = "theme_bg")
+    val cardSurface by animateColorAsState(p.surface, transitionSpec, label = "theme_card_surface")
+    val pillVariantSurface by animateColorAsState(p.surfaceVariant, transitionSpec, label = "theme_variant_surface")
+    val opaqueSheetSurface by animateColorAsState(p.surfaceRaised, transitionSpec, label = "theme_opaque_surface")
+    val softHighlight by animateColorAsState(p.softHighlight, transitionSpec, label = "theme_soft_hi")
+    val softShadow by animateColorAsState(p.softShadow, transitionSpec, label = "theme_soft_sh")
+    val primary by animateColorAsState(targetAccent, transitionSpec, label = "theme_primary")
+    val secondary by animateColorAsState(p.glowSecondary, transitionSpec, label = "theme_secondary")
+    val tertiaryAccent by animateColorAsState(p.tertiaryAccent, transitionSpec, label = "theme_tertiary_accent")
+    val onBackground by animateColorAsState(p.primary, transitionSpec, label = "theme_on_bg")
+    val onSurface by animateColorAsState(p.primary, transitionSpec, label = "theme_on_surface")
+    val onSurfaceVariant by animateColorAsState(p.secondary, transitionSpec, label = "theme_on_surface_variant")
+    val tertiaryText by animateColorAsState(p.tertiary, transitionSpec, label = "theme_tertiary")
+    val faint by animateColorAsState(p.faint, transitionSpec, label = "theme_faint")
+    val outline by animateColorAsState(p.hairline, transitionSpec, label = "theme_outline")
+    val outlineVariant by animateColorAsState(p.edge, transitionSpec, label = "theme_outline_variant")
+    val primaryContainer by animateColorAsState(p.primaryContainer, transitionSpec, label = "theme_primary_container")
+    val onPrimaryContainer by animateColorAsState(p.onPrimaryContainer, transitionSpec, label = "theme_on_primary_container")
+    val errorColor by animateColorAsState(AurisColors.WarningAmber, transitionSpec, label = "theme_error")
+    val errorContainer by animateColorAsState(AurisColors.WarningContainer, transitionSpec, label = "theme_error_container")
+    val scrimColor by animateColorAsState(p.canvasBottom.copy(alpha = 0.82f), transitionSpec, label = "theme_scrim")
 
     AurisColors.animatedPalette = AurisPalette(
         canvasTop = canvasTop,
@@ -78,24 +79,27 @@ fun AurisTheme(
         glassTint = cardSurface,
         accent = primary,
         glowSecondary = secondary,
+        tertiaryAccent = tertiaryAccent,
         softHighlight = softHighlight,
         softShadow = softShadow,
         primaryContainer = primaryContainer,
         onPrimaryContainer = onPrimaryContainer,
-        isLight = false,
+        isLight = p.isLight,
+        isAmoled = p.isAmoled,
     )
 
+    val onAccent = AurisColors.OnAlyaAccent
     val colorScheme = darkColorScheme(
         primary = primary,
-        onPrimary = AurisColors.OnAlyaAccent,
+        onPrimary = onAccent,
         primaryContainer = primaryContainer,
         onPrimaryContainer = onPrimaryContainer,
         secondary = secondary,
-        onSecondary = AurisColors.OnAlyaAccent,
+        onSecondary = onAccent,
         secondaryContainer = pillVariantSurface,
         onSecondaryContainer = onSurface,
-        tertiary = AurisColors.AlyaFrostBlue,
-        onTertiary = AurisColors.OnAlyaAccent,
+        tertiary = tertiaryAccent,
+        onTertiary = onAccent,
         tertiaryContainer = pillVariantSurface,
         onTertiaryContainer = onSurface,
         background = background,
@@ -106,13 +110,13 @@ fun AurisTheme(
         onSurfaceVariant = onSurfaceVariant,
         surfaceContainerLowest = background,
         surfaceContainerLow = opaqueSheetSurface,
-        surfaceContainer = opaqueSheetSurface,
-        surfaceContainerHigh = opaqueSheetSurface,
-        surfaceContainerHighest = opaqueSheetSurface,
+        surfaceContainer = cardSurface,
+        surfaceContainerHigh = pillVariantSurface,
+        surfaceContainerHighest = pillVariantSurface,
         outline = outline,
         outlineVariant = outlineVariant,
         error = errorColor,
-        onError = AurisColors.OnAlyaAccent,
+        onError = onAccent,
         errorContainer = errorContainer,
         onErrorContainer = AurisColors.WarningAmber,
         scrim = scrimColor,
