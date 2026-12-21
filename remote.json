@@ -1,6 +1,6 @@
 {
-  "latestVersion": "4.2.0",
-  "latestVersionCode": 3810031,
+  "latestVersion": "4.2.1",
+  "latestVersionCode": 3810032,
   "releaseNotes": [
     "Auto-Detect Output Device EQ (Bluetooth speakers, earbuds, wired, USB-C, and phone speaker)",
     "Per-device saved EQ memory with automatic profile switching",
