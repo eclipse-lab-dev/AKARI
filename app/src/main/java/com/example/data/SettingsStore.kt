@@ -43,7 +43,7 @@ data class AurisSettings(
     // Wallpapers (Built-in presets + Custom Photo Picker)
     val wallpaperPresetId: String = "none",
     val wallpaperPath: String = "",
-    val wallpaperDim: Float = 0.58f,
+    val wallpaperDim: Float = 0.72f,
     val autoMatchWallpaperTheme: Boolean = true,
     val splashAnimationEnabled: Boolean = true,
     // Studio Audio & Voice Quality DSP
@@ -153,7 +153,7 @@ class SettingsStore(context: Context) {
         fontStyleId = prefs.getString("font_style_id", "modern") ?: "modern",
         wallpaperPresetId = AurisWallpaperPreset.byId(prefs.getString("wallpaper_preset_id", AurisWallpaperPreset.NONE.id)).id,
         wallpaperPath = prefs.getString("wallpaper_path", "") ?: "",
-        wallpaperDim = prefs.getFloat("wallpaper_dim", 0.58f).coerceIn(0.20f, 0.88f),
+        wallpaperDim = prefs.getFloat("wallpaper_dim", 0.72f).coerceIn(0.45f, 0.92f),
         autoMatchWallpaperTheme = prefs.getBoolean("auto_match_wallpaper_theme", true),
         splashAnimationEnabled = prefs.getBoolean("splash_animation_enabled", true),
         studioAudioEnabled = prefs.getBoolean("studio_audio_enabled", true),
