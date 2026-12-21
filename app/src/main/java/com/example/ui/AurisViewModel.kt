@@ -61,7 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class RoomTab(val label: String) {
     LISTEN("Listen"),
     DISCOVER("Discover"),
-    LIBRARY("Library"),
+    LIBRARY("My Universe"),
     PROFILE("Profile"),
 }
 
