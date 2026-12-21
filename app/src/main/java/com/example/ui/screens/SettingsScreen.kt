@@ -145,7 +145,7 @@ import kotlin.math.pow
 
 enum class SettingsDestination(val title: String) {
     Root("Settings"),
-    ThemeAppearance("Theme & Appearance"),
+    ThemeAppearance("Appearance Studio"),
     AudioPlayback("Audio & Playback"),
     AccountStats("Account & Stats"),
     LibraryPrivacy("Library & Privacy"),
@@ -793,7 +793,7 @@ private fun SettingsAppearanceSubScreen(
         item(key = "theme_studio_group") {
             SettingsCardGroup(title = "THEME & WALLPAPERS") {
                 SettingsNavRow(
-                    title = "Theme & Wallpapers",
+                    title = "Appearance Studio",
                     subtitle = "${AurisPaletteTheme.byId(settings.themeId).label} · Color swatches, presets & custom photo",
                     icon = Icons.Rounded.Palette,
                     onClick = onOpenTheme,
@@ -1023,7 +1023,7 @@ private fun SettingsAudioSubScreen(
         item(key = "eq_dsp_group") {
             SettingsCardGroup(title = "EQUALIZER & STUDIO VOICE DSP") {
                 SettingsNavRow(
-                    title = "Parametric Equaliser",
+                    title = "Sound Lab · Equaliser",
                     subtitle = if (eqEnabled && !eqActiveProfile.isFlat) eqActiveProfile.name else "Off · True bypass",
                     icon = Icons.Rounded.Equalizer,
                     onClick = onOpenEqualiser,
@@ -2041,7 +2041,7 @@ fun EqualiserScreen(
         item(key = "eq_header") {
             Column(modifier = Modifier.padding(top = 64.dp, start = 20.dp, end = 20.dp)) {
                 Text(text = "PARAMETRIC BIQUAD DSP", style = AurisType.MicroCaps)
-                Text(text = "Equaliser", style = AurisType.RoomScript)
+                Text(text = "Sound Lab", style = AurisType.RoomScript)
             }
         }
 

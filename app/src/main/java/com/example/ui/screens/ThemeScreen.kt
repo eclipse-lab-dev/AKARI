@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,11 +68,13 @@ import com.example.ui.theme.AurisColors
 import com.example.ui.theme.AurisPaletteTheme
 import com.example.ui.theme.AurisType
 import com.example.ui.theme.AurisWallpaperPreset
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.liquidGlass
 import java.io.File
 
 /**
- * Renders AKARI's built-in original abstract/gradient wallpaper presets with soft ambient glow
- * and a dark readability scrim underneath foreground content.
+ * Renders Alya Beat's built-in abstract/gradient wallpaper presets with soft ambient glow
+ * and a subtle readability scrim underneath foreground content.
  */
 @Composable
 fun WallpaperBackdropLayer(
@@ -103,7 +109,7 @@ fun WallpaperBackdropLayer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.26f)),
+                .background(Color.Black.copy(alpha = 0.24f)),
         )
     }
 }
@@ -119,6 +125,7 @@ fun ThemeScreen(
     onClearCustomWallpaper: () -> Unit,
     onToggleAutoMatchWallpaperTheme: (Boolean) -> Unit,
     onChangeWallpaperDim: (Float) -> Unit,
+    onToggleReduceMotion: (Boolean) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -146,7 +153,7 @@ fun ThemeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0.35f, 0.88f))),
+                    .background(Color.Black.copy(alpha = settings.wallpaperDim.coerceIn(0.25f, 0.88f))),
             )
         }
 
@@ -165,15 +172,26 @@ fun ThemeScreen(
                             navigationIconContentColor = AurisColors.Ink,
                         ),
                         title = {
-                            Text(
-                                text = "Theme",
-                                style = AurisType.SectionEditorial.copy(
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column {
+                                Text(
+                                    text = "Appearance Studio",
+                                    style = AurisType.SectionEditorial.copy(
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "Sound first. Everything else quiet.",
+                                    style = AurisType.TrackSubtitle.copy(
+                                        fontSize = 11.sp,
+                                        color = AurisColors.InkSecondary,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         },
                         navigationIcon = {
                             IconButton(
@@ -201,27 +219,32 @@ fun ThemeScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                // COLOR SECTION
+                // LIVE THEME PREVIEW CARD
+                item(key = "live_preview") {
+                    LiveThemePreviewCard(activeTheme = activeTheme)
+                }
+
+                // SIX SIGNATURE THEMES SECTION
                 item(key = "color_section") {
                     ThemeSectionCard(
-                        title = "Color",
+                        title = "Signature Themes",
                         subtitle = "${activeTheme.label} · ${activeTheme.tagline}",
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            AurisPaletteTheme.coreThemes.chunked(3).forEach { rowThemes ->
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AurisPaletteTheme.coreThemes.chunked(2).forEach { rowThemes ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     rowThemes.forEach { preset ->
-                                        ThemeColorSwatchTile(
+                                        ThemePreviewCard(
                                             preset = preset,
                                             selected = preset.id == activeTheme.id,
                                             onClick = { onSelectTheme(preset.id) },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
-                                    repeat(3 - rowThemes.size) {
+                                    repeat(2 - rowThemes.size) {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
@@ -241,11 +264,11 @@ fun ThemeScreen(
                     }
 
                     ThemeSectionCard(
-                        title = "Wallpapers",
+                        title = "Ambient Wallpapers",
                         subtitle = when {
                             hasCustomWallpaper -> "Custom photo active"
                             activePreset != AurisWallpaperPreset.NONE -> activePreset.label
-                            else -> "Default theme gradient"
+                            else -> "Matched to ${activeTheme.label}"
                         },
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -294,7 +317,7 @@ fun ThemeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "Readability Scrim",
+                                            text = "Wallpaper Dim",
                                             style = AurisType.TrackTitle,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -328,7 +351,7 @@ fun ThemeScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                text = "Adapt theme accent to custom wallpaper",
+                                                text = "Adapt theme palette to custom wallpaper",
                                                 style = AurisType.TrackSubtitle,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -353,6 +376,50 @@ fun ThemeScreen(
                     }
                 }
 
+                // MOTION & PERFORMANCE SECTION
+                item(key = "motion_section") {
+                    ThemeSectionCard(
+                        title = "Motion & Performance",
+                        subtitle = if (settings.reduceMotion) {
+                            "Reduced motion active · Battery-friendly static transitions"
+                        } else {
+                            "Smooth ambient glow & spring transitions enabled"
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                            ) {
+                                Text(
+                                    text = "Reduce Motion",
+                                    style = AurisType.TrackTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "Disable pulsing ambient glow and transition animations",
+                                    style = AurisType.TrackSubtitle,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            PillToggle(
+                                checked = settings.reduceMotion,
+                                onCheckedChange = onToggleReduceMotion,
+                                testTag = "theme_reduce_motion_toggle",
+                            )
+                        }
+                    }
+                }
+
                 item(key = "bottom_space") {
                     Spacer(Modifier.height(24.dp))
                 }
@@ -367,18 +434,148 @@ private sealed interface WallpaperGridItem {
 }
 
 @Composable
+private fun LiveThemePreviewCard(
+    activeTheme: AurisPaletteTheme,
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(shape = shape, activeRim = true)
+            .padding(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "LIVE PREVIEW",
+                    style = AurisType.MicroCaps.copy(
+                        fontSize = 11.sp,
+                        color = AurisColors.Accent,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(AurisColors.Accent.copy(alpha = 0.16f), CircleShape)
+                        .border(1.dp, AurisColors.Accent.copy(alpha = 0.36f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = activeTheme.label,
+                        style = AurisType.TrackSubtitle.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AurisColors.Ink,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // Mini-player preview strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AurisColors.SurfaceVariant.copy(alpha = 0.72f))
+                    .border(1.dp, AurisColors.Hairline, RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AurisColors.AlyaAccentGradient),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = AurisColors.OnAlyaAccent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Midnight Sakura",
+                        style = AurisType.TrackTitle.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AurisColors.Ink,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Alya Beat · Hi-Res Audio",
+                        style = AurisType.TrackSubtitle.copy(
+                            fontSize = 12.sp,
+                            color = AurisColors.InkSecondary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(AurisColors.AlyaAccentGradient, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = AurisColors.OnAlyaAccent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    tint = AurisColors.InkSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            // Progress bar preview
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(AurisColors.Hairline),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(AurisColors.AlyaAccentGradient),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeSectionCard(
     title: String,
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(AurisColors.Surface, shape)
-            .border(1.dp, AurisColors.Hairline, shape)
+            .liquidGlass(shape = shape)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -388,14 +585,15 @@ private fun ThemeSectionCard(
                 style = AurisType.SectionEditorial.copy(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
+                    color = AurisColors.Ink,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                style = AurisType.TrackSubtitle,
-                maxLines = 1,
+                style = AurisType.TrackSubtitle.copy(color = AurisColors.InkSecondary),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -404,90 +602,158 @@ private fun ThemeSectionCard(
 }
 
 @Composable
-private fun ThemeColorSwatchTile(
+private fun ThemePreviewCard(
     preset: AurisPaletteTheme,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isAmoled = preset == AurisPaletteTheme.AMOLED_BLACK || preset == AurisPaletteTheme.AMOLED_GHOST
-    val isGhost = preset == AurisPaletteTheme.AMOLED_GHOST
-    val ringColor by animateColorAsState(
-        targetValue = when {
-            selected -> Color.White
-            isGhost -> Color(0xFF222228)
-            else -> AurisColors.HairlineStrong
-        },
-        animationSpec = tween(220),
-        label = "swatch_ring",
+    val reduceMotion = LocalReduceMotion.current
+    val shape = RoundedCornerShape(18.dp)
+    val palette = preset.palette
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) palette.accent else palette.hairline,
+        animationSpec = if (reduceMotion) snap() else tween(220),
+        label = "theme_card_border",
     )
 
     Column(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 76.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(palette.canvasTop, palette.canvasMid, palette.canvasBottom),
+                ),
+                shape = shape,
+            )
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = borderColor,
+                shape = shape,
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp)
+            .padding(12.dp)
             .testTag("theme_swatch_${preset.id}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Mini gradient & ambient orb preview strip
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
-                .background(
-                    brush = when {
-                        isGhost -> Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF121216)))
-                        isAmoled -> Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF0C0C10)))
-                        else -> Brush.verticalGradient(
-                            listOf(preset.palette.accent, preset.palette.canvasTop),
-                        )
-                    },
-                    shape = CircleShape,
-                )
-                .border(
-                    width = if (selected) 2.5.dp else 1.dp,
-                    color = ringColor,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.edge, RoundedCornerShape(12.dp)),
         ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "${preset.label} selected",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.accent.copy(alpha = 0.55f), Color.Transparent),
+                        center = Offset(size.width * 0.24f, size.height * 0.35f),
+                        radius = size.maxDimension * 0.58f,
+                    ),
+                    center = Offset(size.width * 0.24f, size.height * 0.35f),
+                    radius = size.maxDimension * 0.58f,
                 )
-            } else if (isGhost) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color.White, CircleShape)
-                        .border(1.dp, Color(0xFF222228), CircleShape),
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.glowSecondary.copy(alpha = 0.42f), Color.Transparent),
+                        center = Offset(size.width * 0.80f, size.height * 0.72f),
+                        radius = size.maxDimension * 0.48f,
+                    ),
+                    center = Offset(size.width * 0.80f, size.height * 0.72f),
+                    radius = size.maxDimension * 0.48f,
                 )
-            } else if (isAmoled) {
+            }
+
+            // 3-dot palette swatch
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     modifier = Modifier
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(preset.palette.accent, CircleShape),
+                        .background(palette.accent, CircleShape)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(palette.glowSecondary, CircleShape)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(palette.tertiaryAccent, CircleShape)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.30f), CircleShape),
                 )
             }
+
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "${preset.label} active",
+                        tint = if (palette.isAmoled) Color.White else Color(0xFF060B1A),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
         }
-        Text(
-            text = preset.label,
-            style = AurisType.TrackSubtitle.copy(
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) AurisColors.Ink else AurisColors.InkSecondary,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = preset.label,
+                    style = AurisType.TrackTitle.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primary,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected) {
+                    Text(
+                        text = "ON",
+                        style = AurisType.MicroCaps.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.accent,
+                        ),
+                    )
+                }
+            }
+            Text(
+                text = if (palette.isAmoled) "Pure #000000 AMOLED" else preset.tagline,
+                style = AurisType.TrackSubtitle.copy(
+                    fontSize = 11.sp,
+                    color = palette.secondary,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -518,7 +784,7 @@ private fun WallpaperPresetTile(
             .clip(shape)
             .border(
                 width = if (selected) 2.dp else 1.dp,
-                color = if (selected) Color.White else AurisColors.Hairline,
+                color = if (selected) AurisColors.Accent else AurisColors.Hairline,
                 shape = shape,
             )
             .clickable(onClick = onClick)
@@ -528,7 +794,7 @@ private fun WallpaperPresetTile(
             drawRect(brush = Brush.verticalGradient(colors))
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(orb.copy(alpha = 0.42f), Color.Transparent),
+                    colors = listOf(orb.copy(alpha = 0.45f), Color.Transparent),
                     center = Offset(size.width * 0.78f, size.height * 0.22f),
                     radius = size.maxDimension * 0.52f,
                 ),
@@ -543,13 +809,13 @@ private fun WallpaperPresetTile(
                     .padding(8.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(Color.White, CircleShape),
+                    .background(AurisColors.Accent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Active",
-                    tint = Color.Black,
+                    tint = AurisColors.OnAlyaAccent,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -568,7 +834,7 @@ private fun WallpaperPresetTile(
             Text(
                 text = preset.label,
                 style = AurisType.TrackSubtitle.copy(
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = Color.White,
                 ),
@@ -595,7 +861,7 @@ private fun CustomWallpaperTile(
             .background(AurisColors.SurfaceElevated, shape)
             .border(
                 width = if (selected) 2.dp else 1.dp,
-                color = if (selected) Color.White else AurisColors.HairlineStrong,
+                color = if (selected) AurisColors.Accent else AurisColors.HairlineStrong,
                 shape = shape,
             )
             .clickable(onClick = onClick)
@@ -636,13 +902,13 @@ private fun CustomWallpaperTile(
                     .padding(8.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(Color.White, CircleShape),
+                    .background(AurisColors.Accent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Active",
-                    tint = Color.Black,
+                    tint = AurisColors.OnAlyaAccent,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -661,7 +927,7 @@ private fun CustomWallpaperTile(
             Text(
                 text = "Custom",
                 style = AurisType.TrackSubtitle.copy(
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = Color.White,
                 ),
