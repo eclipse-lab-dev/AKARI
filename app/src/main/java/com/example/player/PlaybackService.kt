@@ -171,13 +171,13 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        // Balanced mobile buffer: fast 1.0s startup, 25s-90s ahead buffer (avoids HyperOS RAM pressure & stale CDN sockets), 15s back-buffer for instant seek-back
+        // Resilient mobile buffer: fast 1.8s startup, 40s-120s ahead buffer (absorbs mobile signal dips), 15s back-buffer for instant seek-back
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                25_000,   // minBufferMs
-                90_000,   // maxBufferMs
-                1_000,    // bufferForPlaybackMs
-                2_500,    // bufferForPlaybackAfterRebufferMs
+                40_000,   // minBufferMs
+                120_000,  // maxBufferMs
+                1_800,    // bufferForPlaybackMs
+                4_000,    // bufferForPlaybackAfterRebufferMs
             )
             .setBackBuffer(15_000, false)
             .setPrioritizeTimeOverSizeThresholds(true)
@@ -186,8 +186,8 @@ class PlaybackService : MediaSessionService() {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(MEDIA3_USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(12_000)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(18_000)
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val playbackDataSourceFactory = if (app.isAudioCacheEnabled()) {
             CacheDataSource.Factory()

@@ -1111,24 +1111,80 @@ private fun SettingsAudioSubScreen(
 
         item(key = "playback_group") {
             SettingsCardGroup(title = "PLAYBACK & LYRICS") {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                Text(
+                    text = "SEAMLESS PLAYBACK",
+                    style = AurisType.MicroCaps.copy(color = AurisColors.Accent),
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp),
+                )
+                SettingsToggleRow(
+                    title = "Smart Preloading",
+                    subtitle = "Preload & stage next track early for instant start",
+                    checked = settings.smartPreloadingEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(smartPreloadingEnabled = v) } },
+                )
+                HorizontalDivider(color = AurisColors.Hairline)
+                SettingsToggleRow(
+                    title = "Gapless Playback",
+                    subtitle = "Remove silence gaps between tracks without overlap",
+                    checked = settings.gaplessPlaybackEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(gaplessPlaybackEnabled = v) } },
+                )
+                HorizontalDivider(color = AurisColors.Hairline)
+                SettingsToggleRow(
+                    title = "Auto Queue",
+                    subtitle = "Automatically add similar tracks when the queue ends",
+                    checked = settings.autoQueueEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(autoQueueEnabled = v) } },
+                )
+                HorizontalDivider(color = AurisColors.Hairline)
+                SettingsToggleRow(
+                    title = "Crossfade",
+                    subtitle = if (settings.crossfadeSeconds == 0) {
+                        "Smooth equal-power transitions between tracks"
+                    } else {
+                        "Blend tracks over ${settings.crossfadeSeconds}s with smooth fade curve"
+                    },
+                    checked = settings.crossfadeSeconds > 0,
+                    onCheckedChange = { enabled ->
+                        onUpdateSettings {
+                            it.copy(
+                                crossfadeSeconds = if (enabled) {
+                                    if (it.crossfadeSeconds == 0) 3 else it.crossfadeSeconds
+                                } else {
+                                    0
+                                },
+                            )
+                        }
+                    },
+                )
+                if (settings.crossfadeSeconds > 0) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
                     ) {
-                        Text("Crossfade", style = AurisType.TrackTitle)
-                        Text(
-                            text = if (settings.crossfadeSeconds == 0) "Off" else "${settings.crossfadeSeconds}s",
-                            style = AurisType.MonoData.copy(color = AurisColors.Accent),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Crossfade Duration", style = AurisType.TrackSubtitle.copy(color = AurisColors.Ink))
+                            Text(
+                                text = "${settings.crossfadeSeconds}s",
+                                style = AurisType.MonoData.copy(color = AurisColors.Accent),
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        NeonSlider(
+                            value = settings.crossfadeSeconds.toFloat(),
+                            onValueChange = { v -> onUpdateSettings { it.copy(crossfadeSeconds = v.toInt().coerceIn(0, 12)) } },
+                            valueRange = 0f..12f,
+                            useSecondaryAccent = false,
+                            tickCount = 12,
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    NeonSlider(
-                        value = settings.crossfadeSeconds.toFloat(),
-                        onValueChange = { v -> onUpdateSettings { it.copy(crossfadeSeconds = v.toInt()) } },
-                        valueRange = 0f..12f,
-                        useSecondaryAccent = false,
-                        tickCount = 12,
+                    SettingsToggleRow(
+                        title = "Crossfade on Manual Skip",
+                        subtitle = "Apply a brief fade-out when skipping tracks manually",
+                        checked = settings.crossfadeManualSkip,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(crossfadeManualSkip = v) } },
                     )
                 }
                 HorizontalDivider(color = AurisColors.Hairline)

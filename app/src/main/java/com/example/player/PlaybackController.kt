@@ -148,7 +148,12 @@ class PlaybackController(
     private var stagedNextStream: PlayableStream? = null
     @Volatile
     private var stagingNextTrackId: String? = null
+    @Volatile
+    private var earlyHandoffTriggeredForTrackId: String? = null
     private var plannedShuffleNextIndex: Int = -1
+    private var manualSkipFadeJob: Job? = null
+    @Volatile
+    private var isManualSkipFading: Boolean = false
 
     /** Remembers when playback stopped due to mobile network drop so ConnectivityManager auto-resumes it. */
     @Volatile
@@ -461,6 +466,9 @@ class PlaybackController(
     }
 
     fun detachPlayer() {
+        manualSkipFadeJob?.cancel()
+        manualSkipFadeJob = null
+        isManualSkipFading = false
         exoPlayer?.removeListener(playerListener)
         exoPlayer = null
         mediaController = null
@@ -477,6 +485,7 @@ class PlaybackController(
         radioJob?.cancel()
         recordSessionTrack(track)
         activeRadioProfile = smartRadioEngine?.analyzeProfile(track)
+        earlyHandoffTriggeredForTrackId = null
         clearStagedNextState()
         _state.update {
             it.copy(
@@ -493,7 +502,11 @@ class PlaybackController(
         loadCurrentTrack(autoPlay = true)
         prefetchUpcomingTracks(force = true)
 
-        if (autoRadio && list.size == 1 && track.source != SourceOrigin.LOCAL) {
+        if (autoRadio &&
+            settingsStore.state.value.autoQueueEnabled &&
+            list.size == 1 &&
+            track.source != SourceOrigin.LOCAL
+        ) {
             fetchAndAppendRadio(track, jumpToFirstNew = false)
         }
     }
@@ -509,6 +522,7 @@ class PlaybackController(
         radioJob?.cancel()
         recordSessionTrack(ordered[idx])
         activeRadioProfile = smartRadioEngine?.analyzeProfile(ordered[idx])
+        earlyHandoffTriggeredForTrackId = null
         clearStagedNextState()
         _state.update {
             it.copy(
@@ -579,7 +593,7 @@ class PlaybackController(
     fun ensureNormalVolumeIfNotFading() {
         val rem = _sleepTimerRemainingMs.value
         val fadingSleep = (_sleepTimerEndOfTrack.value || rem != null) && (rem != null && rem <= SLEEP_FADE_MS)
-        if (!fadingSleep) {
+        if (!fadingSleep && !isManualSkipFading) {
             sleepTimerFadeMultiplier = 1f
             exoPlayer?.volume = 1f
         }
@@ -702,11 +716,57 @@ class PlaybackController(
             stallRecoveryAttempts = 0
             stallRecoveryTrackId = null
         }
+        earlyHandoffTriggeredForTrackId = null
         exoPlayer?.seekTo(clamped)
         _state.update { it.copy(positionMs = clamped) }
     }
 
+    private fun runWithOptionalManualSkipFade(action: () -> Unit) {
+        val player = exoPlayer
+        val s = settingsStore.state.value
+        if (player == null ||
+            !s.crossfadeManualSkip ||
+            s.crossfadeSeconds <= 0 ||
+            !player.isPlaying ||
+            _sleepTimerEndOfTrack.value
+        ) {
+            action()
+            return
+        }
+        manualSkipFadeJob?.cancel()
+        manualSkipFadeJob = scope.launch(Dispatchers.Main) {
+            val currentJob = coroutineContext[Job]
+            isManualSkipFading = true
+            try {
+                val startVol = player.volume.coerceIn(0f, 1f)
+                val steps = 10
+                val stepDelayMs = MANUAL_SKIP_FADE_MS / steps
+                for (i in 1..steps) {
+                    val t = 1f - (i.toFloat() / steps.toFloat())
+                    val smooth = t * t * (3f - 2f * t)
+                    player.volume = (startVol * smooth * sleepTimerFadeMultiplier).coerceIn(0f, 1f)
+                    delay(stepDelayMs)
+                }
+                action()
+            } finally {
+                if (manualSkipFadeJob === currentJob) {
+                    isManualSkipFading = false
+                    manualSkipFadeJob = null
+                    if (settingsStore.state.value.crossfadeSeconds == 0) {
+                        ensureNormalVolumeIfNotFading()
+                    }
+                }
+            }
+        }
+    }
+
     fun skipNext(allowRadioFallback: Boolean = true) {
+        runWithOptionalManualSkipFade {
+            performSkipNext(allowRadioFallback)
+        }
+    }
+
+    private fun performSkipNext(allowRadioFallback: Boolean = true) {
         val st = _state.value
         if (st.queue.isEmpty()) return
         val target = resolveNextTarget(st, allowNewShufflePick = true)
@@ -732,7 +792,10 @@ class PlaybackController(
             return
         }
         val current = st.currentTrack ?: return
-        if (allowRadioFallback && current.source != SourceOrigin.LOCAL) {
+        if (allowRadioFallback &&
+            settingsStore.state.value.autoQueueEnabled &&
+            current.source != SourceOrigin.LOCAL
+        ) {
             fetchAndAppendRadio(current, jumpToFirstNew = true)
         }
     }
@@ -751,7 +814,9 @@ class PlaybackController(
             st.repeatMode == RepeatMode.ALL -> st.queue.lastIndex
             else -> 0
         }
-        selectQueueIndex(prevIdx)
+        runWithOptionalManualSkipFade {
+            selectQueueIndex(prevIdx)
+        }
     }
 
     fun selectQueueIndex(index: Int) {
@@ -760,6 +825,7 @@ class PlaybackController(
         recoveryState = null
         interruptedByNetwork = false
         plannedShuffleNextIndex = -1
+        earlyHandoffTriggeredForTrackId = null
         clearStagedNextState()
         val target = st.queue[index]
         recordSessionTrack(target)
@@ -798,7 +864,11 @@ class PlaybackController(
         }
         persistQueue(updatedQueue, index)
         loadCurrentTrack(autoPlay = true)
-        if (vibeChanged && target.source != SourceOrigin.LOCAL && index == updatedQueue.lastIndex) {
+        if (vibeChanged &&
+            settingsStore.state.value.autoQueueEnabled &&
+            target.source != SourceOrigin.LOCAL &&
+            index == updatedQueue.lastIndex
+        ) {
             fetchAndAppendRadio(target, jumpToFirstNew = false)
         } else {
             prefetchUpcomingTracks(force = true)
@@ -873,6 +943,7 @@ class PlaybackController(
         _state.update { it.copy(queue = updated, currentIndex = newIndex) }
         persistQueue(updated, newIndex)
         if (wasCurrent) {
+            earlyHandoffTriggeredForTrackId = null
             clearStagedNextState()
             loadCurrentTrack(autoPlay = st.isPlaying)
             prefetchUpcomingTracks(force = true)
@@ -900,8 +971,12 @@ class PlaybackController(
     }
 
     fun clearQueue() {
+        manualSkipFadeJob?.cancel()
+        manualSkipFadeJob = null
+        isManualSkipFading = false
         interruptedByNetwork = false
         plannedShuffleNextIndex = -1
+        earlyHandoffTriggeredForTrackId = null
         autoRadioTrackIds.clear()
         activeRadioProfile = null
         radioJob?.cancel()
@@ -914,7 +989,10 @@ class PlaybackController(
     }
 
     fun startRadio(track: Track) {
-        playTrack(track, queue = listOf(track), autoRadio = true)
+        playTrack(track, queue = listOf(track), autoRadio = false)
+        if (track.source != SourceOrigin.LOCAL) {
+            fetchAndAppendRadio(track, jumpToFirstNew = false)
+        }
     }
 
     /**
@@ -1000,11 +1078,12 @@ class PlaybackController(
         }
         val st = _state.value
         if (st.repeatMode == RepeatMode.ONE) {
+            earlyHandoffTriggeredForTrackId = null
             exoPlayer?.seekTo(0L)
             exoPlayer?.play()
             return
         }
-        skipNext(allowRadioFallback = true)
+        performSkipNext(allowRadioFallback = settingsStore.state.value.autoQueueEnabled)
     }
 
     private fun loadCurrentTrack(
@@ -1021,6 +1100,7 @@ class PlaybackController(
         ensureConnected(promoteForeground = autoPlay)
         val generation = loadGeneration.incrementAndGet()
         if (!isRecovery) {
+            earlyHandoffTriggeredForTrackId = null
             playedAccumulatedMs = 0L
             lastRecordedTrackId = null
             prefetchedForTrackId = null
@@ -1126,7 +1206,7 @@ class PlaybackController(
                 if (autoPlay && hasNext && consecutiveFailures < MAX_CONSECUTIVE_SKIPS) {
                     consecutiveFailures++
                     Log.w(TAG, "Stream unavailable for ${track.id}; skipping to next track ($consecutiveFailures/$MAX_CONSECUTIVE_SKIPS)")
-                    skipNext(allowRadioFallback = true)
+                    performSkipNext(allowRadioFallback = settingsStore.state.value.autoQueueEnabled)
                     return@launch
                 }
                 consecutiveFailures = 0
@@ -1660,15 +1740,15 @@ class PlaybackController(
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10_000)
-            .setReadTimeoutMs(12_000)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(18_000)
             .apply {
                 if (extraProps.isNotEmpty()) {
                     setDefaultRequestProperties(extraProps)
                 }
             }
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
-        val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(3)
+        val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(5)
 
         return when (stream.manifest) {
             StreamManifest.HLS -> {
@@ -1786,21 +1866,32 @@ class PlaybackController(
                         }
                     }
 
-                    val fadeSec = settingsStore.state.value.crossfadeSeconds
+                    val currentSettings = settingsStore.state.value
+                    val fadeSec = currentSettings.crossfadeSeconds.coerceIn(0, 12)
                     val baseVol = if (fadeSec > 0 && dur > fadeSec * 2000L && player.isPlaying) {
                         val remainMs = dur - pos
                         val fadeMs = fadeSec * 1000L
                         when {
-                            remainMs in 1..fadeMs -> (remainMs.toFloat() / fadeMs).coerceIn(0.05f, 1f)
-                            pos in 0..fadeMs -> (pos.toFloat() / fadeMs).coerceIn(0.15f, 1f)
+                            remainMs in 1..fadeMs -> {
+                                val t = (remainMs.toFloat() / fadeMs).coerceIn(0f, 1f)
+                                val smooth = t * t * (3f - 2f * t)
+                                smooth.coerceIn(0.05f, 1f)
+                            }
+                            pos in 0..fadeMs -> {
+                                val t = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
+                                val smooth = t * t * (3f - 2f * t)
+                                smooth.coerceIn(0.15f, 1f)
+                            }
                             else -> 1f
                         }
                     } else {
                         1f
                     }
-                    val targetVol = (baseVol * sleepTimerFadeMultiplier).coerceIn(0f, 1f)
-                    if (player.volume != targetVol) {
-                        player.volume = targetVol
+                    if (!isManualSkipFading) {
+                        val targetVol = (baseVol * sleepTimerFadeMultiplier).coerceIn(0f, 1f)
+                        if (player.volume != targetVol) {
+                            player.volume = targetVol
+                        }
                     }
 
                     val current = _state.value.currentTrack
@@ -1898,9 +1989,30 @@ class PlaybackController(
                             prefetchUpcomingTracks()
                         }
 
-                        // Zero-gap ExoPlayer lookahead staging: at least 35s before end OR once 50% played
+                        // Zero-gap ExoPlayer lookahead staging: early preload when smartPreloadingEnabled is ON
                         if (dur > 0L) {
                             maybeStageNextInExoPlayer(posMs = pos, durMs = dur)
+                        }
+
+                        // Smooth early crossfade handoff or tight zero-gap handoff
+                        if (current != null &&
+                            dur > 25_000L &&
+                            stagedNextTrackId != null &&
+                            earlyHandoffTriggeredForTrackId != current.id &&
+                            !_sleepTimerEndOfTrack.value &&
+                            _state.value.repeatMode != RepeatMode.ONE &&
+                            player.currentMediaItemIndex + 1 < player.mediaItemCount
+                        ) {
+                            val remainMs = dur - pos
+                            val handoffLeadMs = when {
+                                fadeSec > 0 -> (fadeSec * 400L).coerceIn(1_200L, 2_500L)
+                                currentSettings.gaplessPlaybackEnabled -> 500L
+                                else -> 0L
+                            }
+                            if (handoffLeadMs > 0L && remainMs in 1..handoffLeadMs) {
+                                earlyHandoffTriggeredForTrackId = current.id
+                                player.seekToNextMediaItem()
+                            }
                         }
                     }
                 }
@@ -1985,17 +2097,21 @@ class PlaybackController(
 
     /**
      * Prepares/updates the next track's resolved MediaSource directly in ExoPlayer
-     * at least 35 seconds before the current track ends (or once 50% played)
+     * early when Smart Preloading is enabled (after 15s, at 33% played, or within 45s of end)
      * so track-to-track transitions happen with ZERO silence or delay — even when screen is off.
      */
     private fun maybeStageNextInExoPlayer(posMs: Long, durMs: Long) {
         val st = _state.value
         val current = st.currentTrack ?: return
+        if (!settingsStore.state.value.smartPreloadingEnabled) {
+            if (stagedNextTrackId != null) removeStagedNextFromPlayer()
+            return
+        }
         if (st.repeatMode == RepeatMode.ONE || st.queue.isEmpty() || _sleepTimerEndOfTrack.value) {
             if (stagedNextTrackId != null) removeStagedNextFromPlayer()
             return
         }
-        val shouldStage = durMs <= 40_000L || (durMs - posMs) <= ZERO_GAP_LEAD_MS || (posMs * 2L >= durMs)
+        val shouldStage = durMs <= 40_000L || posMs >= 15_000L || (durMs - posMs) <= ZERO_GAP_LEAD_MS || (posMs * 3L >= durMs)
         if (!shouldStage) return
 
         val target = resolveNextTarget(st, allowNewShufflePick = true) ?: return
@@ -2106,6 +2222,7 @@ class PlaybackController(
         val inferredFormat = usedStream?.let(::heardFormatFromStream) ?: HeardFormat()
 
         clearStagedNextState()
+        earlyHandoffTriggeredForTrackId = null
         plannedShuffleNextIndex = -1
         playedAccumulatedMs = 0L
         lastRecordedTrackId = null
@@ -2152,13 +2269,19 @@ class PlaybackController(
         val upcomingRemote = upcomingPairs.map { it.second }.filter { it.source != SourceOrigin.LOCAL }
 
         if (upcomingPairs.isEmpty()) {
-            if (current.source != SourceOrigin.LOCAL &&
+            if (settingsStore.state.value.autoQueueEnabled &&
+                current.source != SourceOrigin.LOCAL &&
                 prefetchedForTrackId != "radio:${current.id}" &&
                 radioJob?.isActive != true
             ) {
                 prefetchedForTrackId = "radio:${current.id}"
                 fetchAndAppendRadio(current, jumpToFirstNew = false)
             }
+            return
+        }
+
+        if (!settingsStore.state.value.smartPreloadingEnabled) {
+            if (stagedNextTrackId != null) removeStagedNextFromPlayer()
             return
         }
 
@@ -2206,8 +2329,9 @@ class PlaybackController(
         const val MAX_RECOVERIES = 2
         const val MAX_CONSECUTIVE_SKIPS = 3
         const val RECOVERY_WINDOW_MS = 180_000L
-        const val ZERO_GAP_LEAD_MS = 35_000L
-        const val STALL_RECOVERY_TIMEOUT_MS = 12_000L
+        const val ZERO_GAP_LEAD_MS = 45_000L
+        const val STALL_RECOVERY_TIMEOUT_MS = 20_000L
+        const val MANUAL_SKIP_FADE_MS = 250L
         const val SLEEP_FADE_MS = 3_000L
         const val STREAM_EXPIRY_SAFETY_MS = 90_000L
         const val MAX_SAAVN_CACHE_AGE_MS = 45 * 60_000L

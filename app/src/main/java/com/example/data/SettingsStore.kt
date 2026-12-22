@@ -69,6 +69,11 @@ data class AurisSettings(
     val volumeBoostDb: Float = 0f,
     // v3.2.repair Unified YouTube Music sync toggle under Google profile
     val ytMusicSyncEnabled: Boolean = false,
+    // Seamless Playback
+    val smartPreloadingEnabled: Boolean = true,
+    val gaplessPlaybackEnabled: Boolean = true,
+    val autoQueueEnabled: Boolean = true,
+    val crossfadeManualSkip: Boolean = false,
 ) {
     companion object {
         val DEFAULT_LYRIC_PROVIDERS = setOf(
@@ -179,6 +184,10 @@ class SettingsStore(context: Context) {
         sponsorBlockEnabled = prefs.getBoolean("sponsorblock_enabled", true),
         volumeBoostDb = prefs.getFloat("volume_boost_db", 0f).coerceIn(0f, 6f),
         ytMusicSyncEnabled = prefs.getBoolean("yt_music_sync_enabled", false),
+        smartPreloadingEnabled = prefs.getBoolean("smart_preloading_enabled", true),
+        gaplessPlaybackEnabled = prefs.getBoolean("gapless_playback_enabled", true),
+        autoQueueEnabled = prefs.getBoolean("auto_queue_enabled", true),
+        crossfadeManualSkip = prefs.getBoolean("crossfade_manual_skip", false),
     )
     }
 
@@ -230,6 +239,10 @@ class SettingsStore(context: Context) {
             .putBoolean("sponsorblock_enabled", updated.sponsorBlockEnabled)
             .putFloat("volume_boost_db", updated.volumeBoostDb.coerceIn(0f, 6f))
             .putBoolean("yt_music_sync_enabled", updated.ytMusicSyncEnabled)
+            .putBoolean("smart_preloading_enabled", updated.smartPreloadingEnabled)
+            .putBoolean("gapless_playback_enabled", updated.gaplessPlaybackEnabled)
+            .putBoolean("auto_queue_enabled", updated.autoQueueEnabled)
+            .putBoolean("crossfade_manual_skip", updated.crossfadeManualSkip)
             .apply()
     }
 

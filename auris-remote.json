@@ -1,9 +1,9 @@
 {
   "githubOwner": "eclipse-lab-dev",
   "githubRepo": "eclipse-lab-dev/AKARI",
-  "latestVersion": "4.1.2",
-  "latestVersionCode": 3810028,
-  "releaseNotes": "Alya Beat v4.1.2: Smart Language/Era/Vibe Autoplay engine, resilient multi-client YouTube/JioSaavn stream recovery, and alisabeats://play deep-link support.",
+  "latestVersion": "4.2.2",
+  "latestVersionCode": 3810033,
+  "releaseNotes": "Alya Beat v4.2.2: Seamless Playback (Smart Preloading, Gapless Playback, Auto Queue, smooth Crossfade with optional manual-skip fade) and mid-song buffering/network recovery improvements.",
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "noticeTitle": "",
