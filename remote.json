@@ -1,11 +1,7 @@
 {
-  "latestVersion": "4.2.2",
-  "latestVersionCode": 3810033,
-  "releaseNotes": [
-    "Seamless Playback: Smart Preloading, Gapless Playback, and Auto Queue toggles",
-    "Optional Crossfade (0–12s) with smooth equal-power curve and manual-skip fade",
-    "Mid-song pause/restart fix with larger mobile buffer and stronger network recovery"
-  ],
-  "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
-  "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk"
+  "latestVersion": "4.2.3",
+  "latestVersionCode": 3810034,
+  "releaseNotes": "[\"Seamless Playback: Smart Preloading, Gapless Playback, and Auto Queue toggles\",\"Optional Crossfade (0–12s) with smooth equal-power curve and manual-skip fade\",\"Mid-song pause\\\/restart fix with larger mobile buffer and stronger network recovery\"]",
+  "apkUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk",
+  "downloadUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk"
 }
