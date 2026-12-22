@@ -1140,9 +1140,9 @@ private fun SettingsAudioSubScreen(
                 SettingsToggleRow(
                     title = "Crossfade",
                     subtitle = if (settings.crossfadeSeconds == 0) {
-                        "Smooth equal-power transitions between tracks"
+                        "Starts the next track 1–5s early with smooth fade"
                     } else {
-                        "Blend tracks over ${settings.crossfadeSeconds}s with smooth fade curve"
+                        "Starts next track ${settings.crossfadeSeconds}s early with smooth fade"
                     },
                     checked = settings.crossfadeSeconds > 0,
                     onCheckedChange = { enabled ->
@@ -1160,18 +1160,54 @@ private fun SettingsAudioSubScreen(
                 if (settings.crossfadeSeconds > 0) {
                     Column(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("Crossfade Duration", style = AurisType.TrackSubtitle.copy(color = AurisColors.Ink))
+                            Text("Early Start Lead", style = AurisType.TrackSubtitle.copy(color = AurisColors.Ink))
                             Text(
-                                text = "${settings.crossfadeSeconds}s",
+                                text = "${settings.crossfadeSeconds}s early",
                                 style = AurisType.MonoData.copy(color = AurisColors.Accent),
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(1, 2, 3, 4, 5).forEach { sec ->
+                                val selected = settings.crossfadeSeconds == sec
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) AurisColors.Accent else AurisColors.SurfaceVariant,
+                                            CircleShape,
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (selected) AurisColors.Accent else AurisColors.Hairline,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable {
+                                            onUpdateSettings { it.copy(crossfadeSeconds = sec) }
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "${sec}s",
+                                        style = AurisType.MonoData.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) AurisColors.OnAlyaAccent else AurisColors.InkSecondary,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                         NeonSlider(
                             value = settings.crossfadeSeconds.toFloat(),
                             onValueChange = { v -> onUpdateSettings { it.copy(crossfadeSeconds = v.toInt().coerceIn(0, 12)) } },

@@ -56,6 +56,34 @@ object LiquidGlassTokens {
             ),
         )
 
+    /** Translucent frosted glass fill for the bottom dock so the live ambient glow shines softly through. */
+    val AmbientDockBaseBrush: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                AurisColors.Surface.copy(alpha = if (AurisColors.IsAmoled) 0.72f else 0.56f),
+                AurisColors.Void.copy(alpha = if (AurisColors.IsAmoled) 0.78f else 0.64f),
+                AurisColors.VoidBottom.copy(alpha = if (AurisColors.IsAmoled) 0.84f else 0.72f),
+            ),
+        )
+
+    val AmbientDockTopSpecularBrush: Brush
+        get() = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.03f),
+                Color.Transparent,
+            ),
+        )
+
+    val AmbientDockRimBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.22f),
+                AurisColors.Accent.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.10f),
+            ),
+        )
+
     val SpecularRimBrush: Brush
         get() = Brush.linearGradient(
             colors = listOf(
@@ -113,16 +141,25 @@ fun Modifier.liquidGlass(
     borderWidth: Dp = 1.dp,
     highOpacityDock: Boolean = false,
     activeRim: Boolean = false,
+    ambientDock: Boolean = false,
 ): Modifier {
-    val rim = if (activeRim) LiquidGlassTokens.ActiveRimBrush else LiquidGlassTokens.SpecularRimBrush
-    return if (highOpacityDock) {
-        this
+    val rim = when {
+        activeRim -> LiquidGlassTokens.ActiveRimBrush
+        ambientDock -> LiquidGlassTokens.AmbientDockRimBrush
+        else -> LiquidGlassTokens.SpecularRimBrush
+    }
+    return when {
+        ambientDock -> this
+            .clip(shape)
+            .background(brush = LiquidGlassTokens.AmbientDockBaseBrush, shape = shape)
+            .background(brush = LiquidGlassTokens.AmbientDockTopSpecularBrush, shape = shape)
+            .border(width = borderWidth, brush = rim, shape = shape)
+        highOpacityDock -> this
             .clip(shape)
             .background(brush = LiquidGlassTokens.DockOpaqueBaseBrush, shape = shape)
             .background(brush = LiquidGlassTokens.DockTopSpecularBrush, shape = shape)
             .border(width = borderWidth, brush = rim, shape = shape)
-    } else {
-        this
+        else -> this
             .clip(shape)
             .background(brush = LiquidGlassTokens.FillBrush, shape = shape)
             .border(width = borderWidth, brush = rim, shape = shape)
@@ -143,22 +180,30 @@ fun LiquidGlassSurface(
     shape: Shape = CircleShape,
     highOpacityDock: Boolean = false,
     activeRim: Boolean = false,
+    ambientDock: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val borderStroke = when {
+        activeRim -> BorderStroke(1.dp, LiquidGlassTokens.ActiveRimBrush)
+        ambientDock -> BorderStroke(1.dp, LiquidGlassTokens.AmbientDockRimBrush)
+        else -> LiquidGlassTokens.SpecularBorderStroke
+    }
     Surface(
         modifier = modifier,
         shape = shape,
         color = Color.Transparent,
-        border = if (activeRim) BorderStroke(1.dp, LiquidGlassTokens.ActiveRimBrush) else LiquidGlassTokens.SpecularBorderStroke,
+        border = borderStroke,
     ) {
         Box(
             modifier = Modifier.then(
-                if (highOpacityDock) {
-                    Modifier
+                when {
+                    ambientDock -> Modifier
+                        .background(brush = LiquidGlassTokens.AmbientDockBaseBrush, shape = shape)
+                        .background(brush = LiquidGlassTokens.AmbientDockTopSpecularBrush, shape = shape)
+                    highOpacityDock -> Modifier
                         .background(brush = LiquidGlassTokens.DockOpaqueBaseBrush, shape = shape)
                         .background(brush = LiquidGlassTokens.DockTopSpecularBrush, shape = shape)
-                } else {
-                    Modifier.background(brush = LiquidGlassTokens.FillBrush, shape = shape)
+                    else -> Modifier.background(brush = LiquidGlassTokens.FillBrush, shape = shape)
                 },
             ),
             content = content,

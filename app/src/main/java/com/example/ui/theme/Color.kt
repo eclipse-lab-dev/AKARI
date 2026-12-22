@@ -36,7 +36,36 @@ data class AurisPalette(
 )
 
 /**
- * 1. Frost Sakura (Default) — Midnight Navy #09132B, Lavender #E9B8FF, Sakura Pink #F9A8D4, Frost Blue #BAE6FD
+ * 0. Midnight Rose (Default) — Obsidian Navy #0A0D16 / #06080F, Crimson-Rose #F43F5E, Magenta #EC4899, Coral #FB7185
+ */
+val MidnightRosePalette = AurisPalette(
+    canvasTop = Color(0xFF0A0D16),
+    canvasMid = Color(0xFF06080F),
+    canvasBottom = Color(0xFF04050A),
+    canvas = Color(0xFF06080F),
+    primary = Color(0xFFFFFFFF),
+    secondary = Color(0xFFB8C0D0),
+    tertiary = Color(0xFF7D879A),
+    faint = Color(0xFF1A2033),
+    surface = Color(0xFF0F1320),
+    surfaceVariant = Color(0xFF161B2C),
+    surfaceRaised = Color(0xFF0C101B),
+    hairline = Color(0xFFFFFFFF).copy(alpha = 0.08f),
+    edge = Color(0xFFF43F5E).copy(alpha = 0.24f),
+    glassTint = Color(0xFF101422),
+    accent = Color(0xFFF43F5E),
+    glowSecondary = Color(0xFFEC4899),
+    tertiaryAccent = Color(0xFFFB7185),
+    softHighlight = Color(0xFFFFFFFF).copy(alpha = 0.10f),
+    softShadow = Color(0xFF020307),
+    primaryContainer = Color(0xFF2D1122),
+    onPrimaryContainer = Color(0xFFFFE4EC),
+    isLight = false,
+    isAmoled = false,
+)
+
+/**
+ * 1. Frost Sakura — Midnight Navy #09132B, Lavender #E9B8FF, Sakura Pink #F9A8D4, Frost Blue #BAE6FD
  */
 val AlyaFrostSakuraPalette = AurisPalette(
     canvasTop = Color(0xFF09132B),
@@ -216,6 +245,13 @@ enum class AurisPaletteTheme(
     val isGlowy: Boolean = false,
     val palette: AurisPalette,
 ) {
+    MIDNIGHT_ROSE(
+        id = "midnight_rose",
+        label = "Midnight Rose",
+        tagline = "Obsidian navy with crimson-rose & live ambient glow",
+        isGlowy = true,
+        palette = MidnightRosePalette,
+    ),
     ALYA_OBSIDIAN(
         id = "alya_obsidian",
         label = "Frost Sakura",
@@ -283,6 +319,7 @@ enum class AurisPaletteTheme(
 
     companion object {
         val coreThemes: List<AurisPaletteTheme> = listOf(
+            MIDNIGHT_ROSE,
             ALYA_OBSIDIAN,
             AMOLED_GHOST,
             BLUE,
@@ -294,13 +331,14 @@ enum class AurisPaletteTheme(
         fun byId(id: String?): AurisPaletteTheme {
             val key = id?.trim()?.lowercase().orEmpty()
             return when (key) {
-                "", "alya_obsidian", "frost_sakura", "sakura", "default" -> ALYA_OBSIDIAN
+                "", "midnight_rose", "rose_noir", "crimson_night", "default" -> MIDNIGHT_ROSE
+                "alya_obsidian", "frost_sakura", "sakura" -> ALYA_OBSIDIAN
                 "amoled_ghost", "phantom_amoled", "amoled_black", "amoled", "purple", "violet" -> AMOLED_GHOST
                 "blue", "cyber_ocean", "obsidian_blue", "ocean", "cyan" -> BLUE
                 "green", "emerald_aura", "emerald", "mint" -> GREEN
                 "crimson", "crimson_pulse", "red", "rose" -> CRIMSON
                 "orange", "golden_eclipse", "gold", "champagne" -> ORANGE
-                else -> entries.firstOrNull { it.id.equals(key, ignoreCase = true) } ?: ALYA_OBSIDIAN
+                else -> entries.firstOrNull { it.id.equals(key, ignoreCase = true) } ?: MIDNIGHT_ROSE
             }
         }
     }
@@ -365,8 +403,8 @@ enum class AurisWallpaperPreset(
  * so switching any of the 6 themes updates the entire application immediately.
  */
 object AurisColors {
-    var theme by mutableStateOf(AurisPaletteTheme.ALYA_OBSIDIAN)
-    var animatedPalette by mutableStateOf<AurisPalette?>(AlyaFrostSakuraPalette)
+    var theme by mutableStateOf(AurisPaletteTheme.MIDNIGHT_ROSE)
+    var animatedPalette by mutableStateOf<AurisPalette?>(MidnightRosePalette)
     var remoteAccentOverride by mutableStateOf<Color?>(null)
     var hasCustomWallpaper by mutableStateOf(false)
 

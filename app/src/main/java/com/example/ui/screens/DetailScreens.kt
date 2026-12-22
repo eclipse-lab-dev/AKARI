@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -170,12 +172,17 @@ fun AlbumDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LibraryPlayShuffleRow(
-                        onPlayAll = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, false) },
-                        onShuffle = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, true) },
+                    GlowingPlayAllButton(
+                        label = "Play All",
+                        onClick = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, false) },
+                    )
+                    GlassPillButton(
+                        text = "Shuffle",
+                        filled = false,
+                        onClick = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, true) },
                         modifier = Modifier.weight(1f),
                     )
                     GlassCircleButton(
@@ -462,12 +469,17 @@ fun PlaylistDetailScreen(
                     Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LibraryPlayShuffleRow(
-                            onPlayAll = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, false) },
-                            onShuffle = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, true) },
+                        GlowingPlayAllButton(
+                            label = "Play All Music",
+                            onClick = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, false) },
+                        )
+                        GlassPillButton(
+                            text = "Shuffle",
+                            filled = false,
+                            onClick = { if (page.tracks.isNotEmpty()) onPlayQueue(page.tracks, true) },
                             modifier = Modifier.weight(1f),
                         )
                         if (page.isLocal) {
@@ -921,6 +933,78 @@ fun BrowseDetailScreen(
             }
         }
         item { AurisColophon() }
+    }
+}
+
+@Composable
+private fun GlowingPlayAllButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(end = 10.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(60.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Concentric outer plum/accent ring + luminous mid ring inspired by reference design
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AurisColors.Accent.copy(alpha = 0.28f),
+                            AurisColors.GlowSecondary.copy(alpha = 0.14f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    radius = size.minDimension * 0.50f,
+                )
+                drawCircle(
+                    color = AurisColors.Accent.copy(alpha = 0.20f),
+                    radius = size.minDimension * 0.39f,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                AurisColors.AlyaAccentSolid,
+                                AurisColors.GlowSecondary,
+                            ),
+                        ),
+                        CircleShape,
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = AurisType.TrackTitle.copy(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = AurisColors.Ink,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

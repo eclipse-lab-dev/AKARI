@@ -10,8 +10,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,6 +27,18 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.BitmapDrawable
+import android.util.LruCache
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import com.example.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -97,7 +115,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -128,6 +145,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LyricsOverlay
 import com.example.ui.screens.MemberCardOverlay
+import com.example.ui.screens.MiniEqualizerBars
 import com.example.ui.screens.MoodsDetailScreen
 import com.example.ui.screens.MusicFoldersScreen
 import com.example.ui.screens.NowPlayingSheet
@@ -148,6 +166,7 @@ import com.example.ui.theme.AurisColors
 import com.example.ui.theme.AurisMotion
 import com.example.ui.theme.AurisType
 import com.example.ui.theme.LocalHapticsEnabled
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.liquidGlass
 import com.example.update.InAppUpdater
 import java.text.SimpleDateFormat
@@ -157,6 +176,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -835,28 +855,16 @@ fun AurisShell(vm: AurisViewModel) {
                 )
             }
 
-            // Non-touchable Bottom Fade Scrim preventing list items from peeking below nav pill or gesture bar
-            Box(
+            // Live artwork-reactive & audio-reactive blurred ambient glow rising behind the frosted bottom dock
+            AmbientBottomGlowLayer(
+                artworkUrl = playback.currentTrack?.artworkUrl,
+                isPlaying = playback.isPlaying,
+                hasTrack = hasMiniPlayer,
+                visualizerLevelsFlow = vm.visualizerLevels,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                AurisColors.VoidBottom.copy(alpha = 0.92f),
-                                AurisColors.VoidBottom,
-                            ),
-                        ),
-                    ),
-            ) {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .height(156.dp),
-                )
-            }
+                    .fillMaxWidth(),
+            )
 
             // Floating Bottom Obsidian Dock (Download Pill + MiniPlayer + Floating Pill Nav Bar)
             Column(
@@ -1176,7 +1184,7 @@ private fun MiniPlayerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = shape, highOpacityDock = true)
+            .liquidGlass(shape = shape, ambientDock = true)
             .testTag("mini_player_bar")
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -1258,7 +1266,17 @@ private fun MiniPlayerBar(
             )
         }
 
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
+
+        if (playback.isPlaying) {
+            MiniEqualizerBars(
+                isPlaying = true,
+                color = AurisColors.AlyaAccentSolid,
+                width = 16.dp,
+                height = 14.dp,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
 
         val miniPlayInteraction = remember { MutableInteractionSource() }
         val miniPlayPressed by miniPlayInteraction.collectIsPressedAsState()
@@ -1493,7 +1511,7 @@ private fun FloatingGlassDock(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .liquidGlass(shape = CircleShape, highOpacityDock = true)
+            .liquidGlass(shape = CircleShape, ambientDock = true)
             .padding(5.dp),
     ) {
         val tabW = maxWidth / tabs.size
@@ -1595,3 +1613,282 @@ private fun DockTabItem(
         )
     }
 }
+
+private val ambientGlowColorCache = LruCache<String, Pair<Color, Color>>(32)
+
+private fun boostGlowColor(rawColor: Int, fallback: Color): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(rawColor, hsv)
+    if (hsv[1] < 0.08f && hsv[2] < 0.25f) return fallback
+    hsv[1] = hsv[1].coerceIn(0.42f, 0.88f)
+    hsv[2] = hsv[2].coerceIn(0.58f, 0.92f)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
+
+private suspend fun extractAmbientGlowColors(
+    context: android.content.Context,
+    artworkUrl: String,
+    fallbackPrimary: Color,
+    fallbackSecondary: Color,
+): Pair<Color, Color> = withContext(Dispatchers.IO) {
+    ambientGlowColorCache.get(artworkUrl)?.let { return@withContext it }
+
+    val extracted = runCatching {
+        val request = ImageRequest.Builder(context)
+            .data(artworkUrl)
+            .size(64)
+            .allowHardware(false)
+            .build()
+        val result = context.imageLoader.execute(request) as? SuccessResult ?: return@runCatching null
+        val bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
+        val safeBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
+
+        val w = safeBitmap.width
+        val h = safeBitmap.height
+        val step = max(1, minOf(w, h) / 24)
+        val hueWeights = FloatArray(12)
+        val hueR = FloatArray(12)
+        val hueG = FloatArray(12)
+        val hueB = FloatArray(12)
+        val hsv = FloatArray(3)
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val pixel = safeBitmap.getPixel(x, y)
+                if (AndroidColor.alpha(pixel) > 180) {
+                    AndroidColor.colorToHSV(pixel, hsv)
+                    val sat = hsv[1]
+                    val value = hsv[2]
+                    if (sat >= 0.16f && value >= 0.18f && value <= 0.97f) {
+                        val bin = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+                        val weight = (sat * 1.4f + 0.2f) * (if (value > 0.35f) 1.2f else 0.7f)
+                        hueWeights[bin] += weight
+                        hueR[bin] += AndroidColor.red(pixel) * weight
+                        hueG[bin] += AndroidColor.green(pixel) * weight
+                        hueB[bin] += AndroidColor.blue(pixel) * weight
+                    }
+                }
+                x += step
+            }
+            y += step
+        }
+        if (safeBitmap !== bitmap) safeBitmap.recycle()
+
+        var bestBin = -1
+        var bestWeight = 0f
+        for (i in 0 until 12) {
+            if (hueWeights[i] > bestWeight) {
+                bestWeight = hueWeights[i]
+                bestBin = i
+            }
+        }
+        if (bestBin < 0 || bestWeight <= 0f) return@runCatching null
+
+        var secondBin = -1
+        var secondWeight = 0f
+        for (i in 0 until 12) {
+            val dist = minOf(abs(i - bestBin), 12 - abs(i - bestBin))
+            if (dist >= 2 && hueWeights[i] > secondWeight) {
+                secondWeight = hueWeights[i]
+                secondBin = i
+            }
+        }
+
+        val primaryInt = AndroidColor.rgb(
+            (hueR[bestBin] / hueWeights[bestBin]).toInt().coerceIn(0, 255),
+            (hueG[bestBin] / hueWeights[bestBin]).toInt().coerceIn(0, 255),
+            (hueB[bestBin] / hueWeights[bestBin]).toInt().coerceIn(0, 255),
+        )
+        val primaryColor = boostGlowColor(primaryInt, fallbackPrimary)
+
+        val secondaryColor = if (secondBin >= 0 && secondWeight > bestWeight * 0.22f) {
+            val secInt = AndroidColor.rgb(
+                (hueR[secondBin] / hueWeights[secondBin]).toInt().coerceIn(0, 255),
+                (hueG[secondBin] / hueWeights[secondBin]).toInt().coerceIn(0, 255),
+                (hueB[secondBin] / hueWeights[secondBin]).toInt().coerceIn(0, 255),
+            )
+            boostGlowColor(secInt, fallbackSecondary)
+        } else {
+            val hsv2 = FloatArray(3)
+            AndroidColor.colorToHSV(primaryInt, hsv2)
+            hsv2[0] = (hsv2[0] + 28f) % 360f
+            hsv2[1] = hsv2[1].coerceIn(0.45f, 0.85f)
+            hsv2[2] = hsv2[2].coerceIn(0.55f, 0.90f)
+            Color(AndroidColor.HSVToColor(hsv2))
+        }
+
+        primaryColor to secondaryColor
+    }.getOrNull()
+
+    val resultPair = extracted ?: (fallbackPrimary to fallbackSecondary)
+    if (extracted != null) {
+        ambientGlowColorCache.put(artworkUrl, resultPair)
+    }
+    resultPair
+}
+
+@Composable
+private fun AmbientBottomGlowLayer(
+    artworkUrl: String?,
+    isPlaying: Boolean,
+    hasTrack: Boolean,
+    visualizerLevelsFlow: StateFlow<FloatArray>,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
+    val fallbackPrimary = AurisColors.Accent
+    val fallbackSecondary = AurisColors.GlowSecondary
+
+    var targetPrimary by remember(fallbackPrimary) { mutableStateOf(fallbackPrimary) }
+    var targetSecondary by remember(fallbackSecondary) { mutableStateOf(fallbackSecondary) }
+
+    LaunchedEffect(artworkUrl, fallbackPrimary, fallbackSecondary) {
+        if (artworkUrl.isNullOrBlank()) {
+            targetPrimary = fallbackPrimary
+            targetSecondary = fallbackSecondary
+        } else {
+            val (p, s) = extractAmbientGlowColors(
+                context = context,
+                artworkUrl = artworkUrl,
+                fallbackPrimary = fallbackPrimary,
+                fallbackSecondary = fallbackSecondary,
+            )
+            targetPrimary = p
+            targetSecondary = s
+        }
+    }
+
+    val colorSpec = tween<Color>(durationMillis = if (reduceMotion) 0 else 650)
+    val glowPrimary by animateColorAsState(targetPrimary, colorSpec, label = "ambient_glow_primary")
+    val glowSecondary by animateColorAsState(targetSecondary, colorSpec, label = "ambient_glow_secondary")
+
+    val levels by visualizerLevelsFlow.collectAsStateWithLifecycle()
+    val rawBassEnergy = remember(levels, isPlaying) {
+        if (!isPlaying || levels.isEmpty()) {
+            0f
+        } else {
+            val count = minOf(12, levels.size)
+            var sum = 0f
+            for (i in 0 until count) sum += levels[i]
+            (sum / count).coerceIn(0f, 1f)
+        }
+    }
+    val audioEnergy by animateFloatAsState(
+        targetValue = if (reduceMotion) 0f else rawBassEnergy,
+        animationSpec = tween(durationMillis = 120),
+        label = "ambient_audio_energy",
+    )
+
+    val breathPhase = if (isPlaying && !reduceMotion) {
+        val infinite = rememberInfiniteTransition(label = "ambient_glow_breath")
+        val phase by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ambient_breath_phase",
+        )
+        phase
+    } else {
+        0f
+    }
+
+    val targetIntensity = when {
+        isPlaying -> 1f
+        hasTrack -> 0.34f
+        else -> 0.22f
+    }
+    val baseIntensity by animateFloatAsState(
+        targetValue = targetIntensity,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 520),
+        label = "ambient_glow_intensity",
+    )
+
+    val effectiveStrength = (baseIntensity + audioEnergy * 0.42f + breathPhase * 0.14f).coerceIn(0.14f, 1.38f)
+
+    val backdropVoid = AurisColors.VoidBottom
+
+    Box(
+        modifier = modifier
+            .height(if (hasTrack) 290.dp else 210.dp)
+            .navigationBarsPadding(),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            // Soft bottom protective dark scrim so scrolling list rows fade gracefully before the glow blooms
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.42f to backdropVoid.copy(alpha = 0.40f),
+                    0.76f to backdropVoid.copy(alpha = 0.72f),
+                    1.0f to backdropVoid.copy(alpha = 0.88f),
+                ),
+            )
+
+            val drift = breathPhase * w * 0.04f
+            val radiusScale = 1f + audioEnergy * 0.18f + breathPhase * 0.06f
+
+            // Primary wide ambient bloom (left-center rising up behind mini-player & content)
+            val leftCenter = Offset(w * 0.30f + drift, h * 0.88f)
+            val leftRadius = (max(w, h) * 0.78f) * radiusScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to glowPrimary.copy(alpha = (0.48f * effectiveStrength).coerceAtMost(0.68f)),
+                    0.42f to glowPrimary.copy(alpha = (0.24f * effectiveStrength).coerceAtMost(0.38f)),
+                    0.78f to glowPrimary.copy(alpha = (0.06f * effectiveStrength).coerceAtMost(0.12f)),
+                    1.0f to Color.Transparent,
+                    center = leftCenter,
+                    radius = leftRadius,
+                ),
+                radius = leftRadius,
+                center = leftCenter,
+            )
+
+            // Secondary complementary bloom (right-center for silky dual-tone finish like screenshot)
+            val rightCenter = Offset(w * 0.74f - drift, h * 0.90f)
+            val rightRadius = (max(w, h) * 0.74f) * radiusScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to glowSecondary.copy(alpha = (0.42f * effectiveStrength).coerceAtMost(0.60f)),
+                    0.45f to glowSecondary.copy(alpha = (0.20f * effectiveStrength).coerceAtMost(0.34f)),
+                    0.80f to glowSecondary.copy(alpha = (0.05f * effectiveStrength).coerceAtMost(0.10f)),
+                    1.0f to Color.Transparent,
+                    center = rightCenter,
+                    radius = rightRadius,
+                ),
+                radius = rightRadius,
+                center = rightCenter,
+            )
+
+            // Warm central horizon sheen glowing softly right behind the frosted dock & mini-player
+            val coreColor = lerp(glowPrimary, glowSecondary, 0.45f)
+            val coreCenter = Offset(w * 0.50f, h * 0.96f)
+            val coreRadius = (w * 0.62f) * (1f + audioEnergy * 0.22f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to lerp(coreColor, Color.White, 0.16f).copy(
+                        alpha = (0.30f * effectiveStrength).coerceAtMost(0.46f),
+                    ),
+                    0.50f to coreColor.copy(alpha = (0.14f * effectiveStrength).coerceAtMost(0.24f)),
+                    1.0f to Color.Transparent,
+                    center = coreCenter,
+                    radius = coreRadius,
+                ),
+                radius = coreRadius,
+                center = coreCenter,
+            )
+        }
+    }
+}
+

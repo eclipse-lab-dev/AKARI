@@ -132,6 +132,9 @@ class PlaybackController(
     private var lastRecordedTrackId: String? = null
     private var playedAccumulatedMs: Long = 0L
     private var bufferingStallMs: Long = 0L
+    private var lastObservedPosMs: Long = -1L
+    private var positionStallMs: Long = 0L
+    private var healthyPlaybackMs: Long = 0L
     private var stallRecoveryTrackId: String? = null
     private var stallRecoveryAttempts: Int = 0
     private var lastStallRecoveryAtMs: Long = 0L
@@ -182,6 +185,9 @@ class PlaybackController(
 
     private fun resetStallRecoveryState() {
         bufferingStallMs = 0L
+        lastObservedPosMs = -1L
+        positionStallMs = 0L
+        healthyPlaybackMs = 0L
         stallRecoveryTrackId = null
         stallRecoveryAttempts = 0
         lastStallRecoveryAtMs = 0L
@@ -1221,7 +1227,7 @@ class PlaybackController(
             }
 
             val resolvedSource = stream.resolvedSource ?: track.source
-            val mediaSource = buildMediaSource(track.id, stream, metadata)
+            val mediaSource = buildMediaSource(track.id, stream, metadata, bypassDiskCache = isRecovery)
 
             withContext(Dispatchers.Main) {
                 if (loadGeneration.get() != generation || _state.value.currentTrack?.id != track.id) return@withContext
@@ -1720,6 +1726,7 @@ class PlaybackController(
         mediaId: String,
         stream: PlayableStream,
         metadata: MediaMetadata,
+        bypassDiskCache: Boolean = false,
     ): androidx.media3.exoplayer.source.MediaSource {
         val isLocalUri = stream.isLocal ||
             stream.url.startsWith("content://") ||
@@ -1736,17 +1743,20 @@ class PlaybackController(
         }
 
         val userAgent = stream.headers["User-Agent"]?.takeIf { it.isNotBlank() } ?: MEDIA3_USER_AGENT
-        val extraProps = stream.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+        val extraProps = buildMap {
+            put("Connection", "keep-alive")
+            stream.headers.forEach { (k, v) ->
+                if (!k.equals("User-Agent", ignoreCase = true)) {
+                    put(k, v)
+                }
+            }
+        }
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(12_000)
             .setReadTimeoutMs(18_000)
-            .apply {
-                if (extraProps.isNotEmpty()) {
-                    setDefaultRequestProperties(extraProps)
-                }
-            }
+            .setDefaultRequestProperties(extraProps)
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
         val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(5)
 
@@ -1775,7 +1785,8 @@ class PlaybackController(
             }
             StreamManifest.NONE -> {
                 // Disk-backed CacheDataSource absorbs 5G/4G signal dropouts and makes replays instant!
-                val cacheEnabled = EclipseRemoteManager.isFeatureEnabled("audio_cache_enabled", true)
+                // Bypass disk cache on automatic recovery so a truncated partial entry never loops forever.
+                val cacheEnabled = !bypassDiskCache && EclipseRemoteManager.isFeatureEnabled("audio_cache_enabled", true)
                 val dataFactory = if (cacheEnabled) {
                     CacheDataSource.Factory()
                         .setCache(audioCache)
@@ -1868,19 +1879,24 @@ class PlaybackController(
 
                     val currentSettings = settingsStore.state.value
                     val fadeSec = currentSettings.crossfadeSeconds.coerceIn(0, 12)
-                    val baseVol = if (fadeSec > 0 && dur > fadeSec * 2000L && player.isPlaying) {
+                    val earlyLeadMs = if (fadeSec > 0) (fadeSec * 1000L).coerceIn(1_000L, 5_000L) else 0L
+                    val fadeTailMs = if (fadeSec > 0) (fadeSec * 700L).coerceIn(900L, 2_500L) else 0L
+                    val fadeOutStartMs = earlyLeadMs + fadeTailMs
+                    val fadeInMs = if (fadeSec > 0) minOf(fadeSec * 1000L, 3_000L) else 0L
+
+                    val baseVol = if (fadeSec > 0 && dur > fadeOutStartMs + 3_000L && player.isPlaying) {
                         val remainMs = dur - pos
-                        val fadeMs = fadeSec * 1000L
                         when {
-                            remainMs in 1..fadeMs -> {
-                                val t = (remainMs.toFloat() / fadeMs).coerceIn(0f, 1f)
+                            remainMs in earlyLeadMs..fadeOutStartMs && fadeTailMs > 0L -> {
+                                val t = ((remainMs - earlyLeadMs).toFloat() / fadeTailMs).coerceIn(0f, 1f)
                                 val smooth = t * t * (3f - 2f * t)
-                                smooth.coerceIn(0.05f, 1f)
+                                (0.08f + smooth * 0.92f).coerceIn(0.08f, 1f)
                             }
-                            pos in 0..fadeMs -> {
-                                val t = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
+                            remainMs in 0 until earlyLeadMs -> 0.08f
+                            pos in 0..fadeInMs && fadeInMs > 0L -> {
+                                val t = (pos.toFloat() / fadeInMs).coerceIn(0f, 1f)
                                 val smooth = t * t * (3f - 2f * t)
-                                smooth.coerceIn(0.15f, 1f)
+                                (0.15f + smooth * 0.85f).coerceIn(0.15f, 1f)
                             }
                             else -> 1f
                         }
@@ -1903,6 +1919,7 @@ class PlaybackController(
                         loadJob?.isActive != true
                     ) {
                         bufferingStallMs += 250L
+                        healthyPlaybackMs = 0L
                         val nowElapsed = SystemClock.elapsedRealtime()
                         if (stallRecoveryTrackId != current.id ||
                             (lastStallRecoveryAtMs > 0L && nowElapsed - lastStallRecoveryAtMs > RECOVERY_WINDOW_MS)
@@ -1949,6 +1966,56 @@ class PlaybackController(
                     }
 
                     if (player.isPlaying) {
+                        // Position-freeze watchdog for silent TCP drops where ExoPlayer stays STATE_READY && isPlaying
+                        if (current != null &&
+                            current.source != SourceOrigin.LOCAL &&
+                            loadJob?.isActive != true
+                        ) {
+                            if (lastObservedPosMs >= 0L && kotlin.math.abs(pos - lastObservedPosMs) < 50L) {
+                                positionStallMs += 250L
+                                healthyPlaybackMs = 0L
+                                if (positionStallMs >= STALL_RECOVERY_TIMEOUT_MS) {
+                                    positionStallMs = 0L
+                                    lastObservedPosMs = -1L
+                                    val nowElapsed = SystemClock.elapsedRealtime()
+                                    if (stallRecoveryTrackId != current.id ||
+                                        (lastStallRecoveryAtMs > 0L && nowElapsed - lastStallRecoveryAtMs > RECOVERY_WINDOW_MS)
+                                    ) {
+                                        stallRecoveryTrackId = current.id
+                                        stallRecoveryAttempts = 0
+                                    }
+                                    if (stallRecoveryAttempts < MAX_RECOVERIES) {
+                                        stallRecoveryAttempts++
+                                        lastStallRecoveryAtMs = nowElapsed
+                                        val useAlternate = stallRecoveryAttempts >= 2
+                                        Log.w(
+                                            TAG,
+                                            "Silent position freeze #${stallRecoveryAttempts}/$MAX_RECOVERIES for ${current.id} at ${pos}ms (alternate=$useAlternate)",
+                                        )
+                                        evictStreamCache(current)
+                                        loadCurrentTrack(
+                                            autoPlay = true,
+                                            startPositionMs = pos.coerceAtLeast(0L),
+                                            isRecovery = true,
+                                            preferAlternateSource = useAlternate,
+                                            bypassCache = true,
+                                        )
+                                    }
+                                }
+                            } else {
+                                lastObservedPosMs = pos
+                                positionStallMs = 0L
+                                healthyPlaybackMs += 250L
+                                if (healthyPlaybackMs >= 20_000L && stallRecoveryAttempts > 0 && stallRecoveryTrackId == current.id) {
+                                    stallRecoveryAttempts = 0
+                                    healthyPlaybackMs = 0L
+                                }
+                            }
+                        } else {
+                            positionStallMs = 0L
+                            lastObservedPosMs = pos
+                        }
+
                         // SponsorBlock non-music auto-skip (once per segment)
                         if (current != null &&
                             sponsorSegmentsTrackId == current.id &&
@@ -1994,9 +2061,9 @@ class PlaybackController(
                             maybeStageNextInExoPlayer(posMs = pos, durMs = dur)
                         }
 
-                        // Smooth early crossfade handoff or tight zero-gap handoff
+                        // True 1-5s early next-track start & smooth crossfade handoff
                         if (current != null &&
-                            dur > 25_000L &&
+                            dur > 20_000L &&
                             stagedNextTrackId != null &&
                             earlyHandoffTriggeredForTrackId != current.id &&
                             !_sleepTimerEndOfTrack.value &&
@@ -2005,7 +2072,7 @@ class PlaybackController(
                         ) {
                             val remainMs = dur - pos
                             val handoffLeadMs = when {
-                                fadeSec > 0 -> (fadeSec * 400L).coerceIn(1_200L, 2_500L)
+                                fadeSec > 0 -> earlyLeadMs
                                 currentSettings.gaplessPlaybackEnabled -> 500L
                                 else -> 0L
                             }
@@ -2014,6 +2081,8 @@ class PlaybackController(
                                 player.seekToNextMediaItem()
                             }
                         }
+                    } else {
+                        positionStallMs = 0L
                     }
                 }
                 delay(250L)
@@ -2326,11 +2395,11 @@ class PlaybackController(
 
     private companion object {
         const val TAG = "PlaybackController"
-        const val MAX_RECOVERIES = 2
+        const val MAX_RECOVERIES = 5
         const val MAX_CONSECUTIVE_SKIPS = 3
-        const val RECOVERY_WINDOW_MS = 180_000L
+        const val RECOVERY_WINDOW_MS = 240_000L
         const val ZERO_GAP_LEAD_MS = 45_000L
-        const val STALL_RECOVERY_TIMEOUT_MS = 20_000L
+        const val STALL_RECOVERY_TIMEOUT_MS = 10_000L
         const val MANUAL_SKIP_FADE_MS = 250L
         const val SLEEP_FADE_MS = 3_000L
         const val STREAM_EXPIRY_SAFETY_MS = 90_000L

@@ -24,7 +24,7 @@ data class AurisSettings(
     val welcomeDone: Boolean = false,
     val listenerName: String = "Rahul Debnath",
     val dataSaver: Boolean = false,
-    val crossfadeSeconds: Int = 0,
+    val crossfadeSeconds: Int = 3,
     val hapticsEnabled: Boolean = true,
     val reduceMotion: Boolean = false,
     val fullScreen: Boolean = false,
@@ -38,7 +38,7 @@ data class AurisSettings(
     val addonBaseUrl: String = "",
     val cardMetallicSilver: Boolean = false,
     val spotifyLinks: List<SpotifyLinkedEntry> = emptyList(),
-    val themeId: String = AurisPaletteTheme.ALYA_OBSIDIAN.id,
+    val themeId: String = AurisPaletteTheme.MIDNIGHT_ROSE.id,
     val fontStyleId: String = "modern",
     // Wallpapers (Built-in presets + Custom Photo Picker)
     val wallpaperPresetId: String = "none",
@@ -128,11 +128,23 @@ class SettingsStore(context: Context) {
         } else {
             remoteDefaultQuality
         }
+        val earlyStartMigrated = prefs.getBoolean("early_start_default_applied_v1", false)
+        val rawCrossfade = prefs.getInt("crossfade_s", 3).coerceIn(0, 12)
+        val resolvedCrossfade = if (!earlyStartMigrated) {
+            val migrated = if (rawCrossfade == 0) 3 else rawCrossfade
+            prefs.edit()
+                .putBoolean("early_start_default_applied_v1", true)
+                .putInt("crossfade_s", migrated)
+                .apply()
+            migrated
+        } else {
+            rawCrossfade
+        }
         return AurisSettings(
         welcomeDone = prefs.getBoolean("welcome_done", false),
         listenerName = prefs.getString("listener_name", "Rahul Debnath") ?: "Rahul Debnath",
         dataSaver = savedDataSaver,
-        crossfadeSeconds = prefs.getInt("crossfade_s", 0).coerceIn(0, 12),
+        crossfadeSeconds = resolvedCrossfade,
         hapticsEnabled = prefs.getBoolean("haptics", true),
         reduceMotion = prefs.getBoolean("reduce_motion", false),
         fullScreen = prefs.getBoolean("full_screen", false),
@@ -154,7 +166,7 @@ class SettingsStore(context: Context) {
         addonBaseUrl = prefs.getString("addon_url", "") ?: "",
         cardMetallicSilver = prefs.getBoolean("card_silver", false),
         spotifyLinks = decodeSpotifyLinks(prefs.getStringSet("spotify_links", emptySet()).orEmpty()),
-        themeId = AurisPaletteTheme.byId(prefs.getString("theme_id", AurisPaletteTheme.ALYA_OBSIDIAN.id)).id,
+        themeId = AurisPaletteTheme.byId(prefs.getString("theme_id", AurisPaletteTheme.MIDNIGHT_ROSE.id)).id,
         fontStyleId = prefs.getString("font_style_id", "modern") ?: "modern",
         wallpaperPresetId = AurisWallpaperPreset.byId(prefs.getString("wallpaper_preset_id", AurisWallpaperPreset.NONE.id)).id,
         wallpaperPath = prefs.getString("wallpaper_path", "") ?: "",
@@ -203,6 +215,7 @@ class SettingsStore(context: Context) {
             .putString("listener_name", updated.listenerName)
             .putBoolean("data_saver", updated.dataSaver)
             .putInt("crossfade_s", updated.crossfadeSeconds)
+            .putBoolean("early_start_default_applied_v1", true)
             .putBoolean("haptics", updated.hapticsEnabled)
             .putBoolean("reduce_motion", updated.reduceMotion)
             .putBoolean("full_screen", updated.fullScreen)

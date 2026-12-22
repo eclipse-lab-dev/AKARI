@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,11 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AlbumSummary
@@ -58,6 +69,7 @@ import com.example.ui.design.softSurface
 import com.example.ui.theme.AurisColors
 import com.example.ui.theme.AurisMotion
 import com.example.ui.theme.AurisType
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.liquidGlass
 
 @Composable
@@ -139,7 +151,7 @@ fun TrackListRow(
                 .padding(horizontal = 14.dp, vertical = 2.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(
-                    color = if (isPlaying) Color(0x1EE9B8FF) else Color.Transparent,
+                    color = if (isPlaying) AurisColors.Accent.copy(alpha = 0.12f) else Color.Transparent,
                     shape = RoundedCornerShape(18.dp),
                 )
                 .clickable(onClick = onClick)
@@ -226,6 +238,16 @@ fun TrackListRow(
 
             Spacer(Modifier.width(6.dp))
 
+            if (isPlaying) {
+                MiniEqualizerBars(
+                    isPlaying = true,
+                    color = AurisColors.AlyaAccentSolid,
+                    width = 16.dp,
+                    height = 14.dp,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+            }
+
             val playInteraction = remember { MutableInteractionSource() }
             val playPressed by playInteraction.collectIsPressedAsState()
             val playScale by animateFloatAsState(
@@ -246,7 +268,7 @@ fun TrackListRow(
                     }
                     .clip(CircleShape)
                     .background(
-                        color = if (isPlaying) Color(0x26E9B8FF) else Color.White.copy(alpha = 0.08f),
+                        color = if (isPlaying) AurisColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
                         shape = CircleShape,
                     )
                     .border(
@@ -355,13 +377,7 @@ fun TrackListRow(
                     }
                 }
                 Text(
-                    text = buildString {
-                        append(track.artistText)
-                        if (track.durationMs > 0L) {
-                            append(" · ")
-                            append(formatTimeMs(track.durationMs))
-                        }
-                    },
+                    text = track.artistText,
                     style = AurisType.TrackSubtitle.copy(
                         fontSize = 13.sp,
                         color = AurisColors.InkSecondary,
@@ -370,6 +386,25 @@ fun TrackListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        if (isPlaying) {
+            MiniEqualizerBars(
+                isPlaying = true,
+                color = AurisColors.Accent,
+                width = 16.dp,
+                height = 14.dp,
+                modifier = Modifier.padding(end = 2.dp),
+            )
+        } else if (track.durationMs > 0L) {
+            Text(
+                text = formatTimeMs(track.durationMs),
+                style = AurisType.MonoData.copy(
+                    fontSize = 11.sp,
+                    color = AurisColors.InkTertiary,
+                ),
+                modifier = Modifier.padding(end = 2.dp),
+            )
         }
 
         IconButton(
@@ -381,6 +416,70 @@ fun TrackListRow(
                 contentDescription = "Track options",
                 tint = AurisColors.InkSecondary,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Compact 4-bar animated equalizer indicator matching the screenshot's active playing track accent.
+ */
+@Composable
+fun MiniEqualizerBars(
+    isPlaying: Boolean,
+    color: Color = AurisColors.Accent,
+    width: Dp = 18.dp,
+    height: Dp = 14.dp,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val ratios = if (isPlaying && !reduceMotion) {
+        val infinite = rememberInfiniteTransition(label = "mini_eq")
+        val b0 by infinite.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.92f,
+            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq_b0",
+        )
+        val b1 by infinite.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 0.28f,
+            animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq_b1",
+        )
+        val b2 by infinite.animateFloat(
+            initialValue = 0.36f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq_b2",
+        )
+        val b3 by infinite.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 0.24f,
+            animationSpec = infiniteRepeatable(tween(470, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq_b3",
+        )
+        listOf(b0, b1, b2, b3)
+    } else if (isPlaying) {
+        listOf(0.48f, 0.86f, 0.62f, 0.42f)
+    } else {
+        listOf(0.24f, 0.24f, 0.24f, 0.24f)
+    }
+
+    Canvas(modifier = modifier.size(width = width, height = height)) {
+        val barCount = ratios.size
+        val gap = size.width * 0.14f
+        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(1.5f)
+        val corner = CornerRadius(barW / 2f, barW / 2f)
+        ratios.forEachIndexed { idx, r ->
+            val bh = (size.height * r.coerceIn(0.18f, 1f))
+            val x = idx * (barW + gap)
+            val y = size.height - bh
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, y),
+                size = Size(barW, bh),
+                cornerRadius = corner,
             )
         }
     }

@@ -188,6 +188,7 @@ class PlaybackService : MediaSessionService() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(12_000)
             .setReadTimeoutMs(18_000)
+            .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val playbackDataSourceFactory = if (app.isAudioCacheEnabled()) {
             CacheDataSource.Factory()
