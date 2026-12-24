@@ -1641,7 +1641,10 @@ private suspend fun extractAmbientGlowColors(
             .build()
         val result = context.imageLoader.execute(request) as? SuccessResult ?: return@runCatching null
         val bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
-        val safeBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
+        val safeBitmap = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        ) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
         } else {
             bitmap

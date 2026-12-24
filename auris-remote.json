@@ -1,9 +1,9 @@
 {
   "githubOwner": "eclipse-lab-dev",
   "githubRepo": "eclipse-lab-dev/AKARI",
-  "latestVersion": "4.2.2",
-  "latestVersionCode": 3810033,
-  "releaseNotes": "Alya Beat v4.2.2: Seamless Playback (Smart Preloading, Gapless Playback, Auto Queue, smooth Crossfade with optional manual-skip fade) and mid-song buffering/network recovery improvements.",
+  "latestVersion": "4.2.3",
+  "latestVersionCode": 3810034,
+  "releaseNotes": "Alya Beat v4.2.3: Midnight Rose theme with live artwork-reactive ambient bottom glow, frosted dock, glowing Play All button, animated mini equalizer bars, mid-song recovery fixes, and 1-5s early crossfade start.",
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "noticeTitle": "",

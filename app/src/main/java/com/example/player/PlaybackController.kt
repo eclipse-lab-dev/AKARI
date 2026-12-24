@@ -1892,7 +1892,7 @@ class PlaybackController(
                                 val smooth = t * t * (3f - 2f * t)
                                 (0.08f + smooth * 0.92f).coerceIn(0.08f, 1f)
                             }
-                            remainMs in 0 until earlyLeadMs -> 0.08f
+                            remainMs in 0L until earlyLeadMs -> 0.08f
                             pos in 0..fadeInMs && fadeInMs > 0L -> {
                                 val t = (pos.toFloat() / fadeInMs).coerceIn(0f, 1f)
                                 val smooth = t * t * (3f - 2f * t)
