@@ -8,7 +8,6 @@ on:
     paths:
       - "desktop/**"
       - ".github/workflows/build-windows-exe.yml"
-      - "app/build.gradle.kts"
     tags:
       - "v*"
   pull_request:
@@ -43,8 +42,10 @@ jobs:
         run: |
           $pkg = Get-Content -Raw "desktop/package.json" | ConvertFrom-Json
           $ver = $pkg.version
+          $code = if ($pkg.build.buildVersion) { $pkg.build.buildVersion } else { "1" }
           "version=$ver" >> $env:GITHUB_OUTPUT
-          Write-Host "Resolved desktop version: v$ver"
+          "code=$code" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved desktop version: v$ver (code $code)"
 
       - name: Install desktop dependencies
         working-directory: desktop
@@ -78,7 +79,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $tag = "v${{ steps.ver.outputs.version }}"
+          $tag = "desktop-v${{ steps.ver.outputs.version }}"
           $files = Get-ChildItem -Path "desktop/dist" -Filter "*.exe" | ForEach-Object { $_.FullName }
           if (-not $files -or $files.Count -eq 0) {
             throw "No .exe files found in desktop/dist"
@@ -87,5 +88,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "Alya Beat $tag" --notes "Alya Beat $tag Windows EXE (NSIS Setup & Portable) + Android release." --latest
+            gh release create $tag @files --title "Alya Beat Desktop v${{ steps.ver.outputs.version }} (code ${{ steps.ver.outputs.code }})" --notes "Alya Beat Windows PC Desktop v${{ steps.ver.outputs.version }} (build ${{ steps.ver.outputs.code }}) — NSIS Setup & Portable EXE." --latest=false
           }

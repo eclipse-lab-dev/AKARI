@@ -1,9 +1,9 @@
 {
   "githubOwner": "eclipse-lab-dev",
   "githubRepo": "eclipse-lab-dev/AKARI",
-  "latestVersion": "4.2.5",
-  "latestVersionCode": 3810036,
-  "releaseNotes": "Alya Beat v4.2.5: 0-second audio byte pre-caching (512 KB Media3 CacheWriter), instant Room-cached local library with background MediaStore diff sync, and incremental Library scrolling.",
+  "latestVersion": "4.2.6",
+  "latestVersionCode": 3810037,
+  "releaseNotes": "Alya Beat v4.2.6: 0-second audio byte pre-caching (512 KB Media3 CacheWriter), instant Room-cached local library with background MediaStore diff sync, and incremental Library scrolling.",
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "noticeTitle": "",

@@ -808,7 +808,7 @@ async function init() {
 
   // 0ms startup: load cached local library + persisted state in parallel
   const [version, savedState, cachedLib] = await Promise.all([
-    window.alya.getVersion().catch(() => '4.2.5'),
+    window.alya.getVersion().catch(() => '1.0.0'),
     window.alya.getState().catch(() => ({})),
     window.alya.library.getCached().catch(() => ({ tracks: [], folders: [] })),
   ]);

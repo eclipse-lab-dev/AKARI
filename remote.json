@@ -1,6 +1,6 @@
 {
-  "latestVersion": "4.2.5",
-  "latestVersionCode": 3810036,
+  "latestVersion": "4.2.6",
+  "latestVersionCode": 3810037,
   "releaseNotes": "[\"0-second audio byte pre-caching (512 KB Media3 CacheWriter) for upcoming tracks\",\"Instant local music library loading via Room cache with background MediaStore diff sync\",\"Incremental 40-item Library scrolling with stable keys and content types\"]",
   "apkUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk",
   "downloadUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk"
