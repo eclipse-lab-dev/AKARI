@@ -1,0 +1,91 @@
+name: Build Alya Beat Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+      - "app/build.gradle.kts"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows EXE (NSIS + Portable)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw "desktop/package.json" | ConvertFrom-Json
+          $ver = $pkg.version
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved desktop version: v$ver"
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Syntax check desktop modules
+        working-directory: desktop
+        run: npm run check
+
+      - name: Build Windows EXE installer and portable
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: List built EXE files
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "desktop/dist" -Filter "*.exe" | Format-Table Name, Length
+
+      - name: Upload Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlyaBeat-Windows-v${{ steps.ver.outputs.version }}
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish Windows EXEs to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "v${{ steps.ver.outputs.version }}"
+          $files = Get-ChildItem -Path "desktop/dist" -Filter "*.exe" | ForEach-Object { $_.FullName }
+          if (-not $files -or $files.Count -eq 0) {
+            throw "No .exe files found in desktop/dist"
+          }
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "Alya Beat $tag" --notes "Alya Beat $tag Windows EXE (NSIS Setup & Portable) + Android release." --latest
+          }

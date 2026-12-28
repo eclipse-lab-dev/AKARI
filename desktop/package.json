@@ -1,0 +1,62 @@
+{
+  "name": "alya-beat-desktop",
+  "productName": "Alya Beat",
+  "version": "4.2.5",
+  "description": "Alya Beat Windows Desktop — 0-second dual-deck crossfade music player with smart LRU disk caching, anti-stall watchdog, and virtualized library.",
+  "main": "src/main/main.js",
+  "author": "Rahul Debnath",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "check": "node scripts/check.cjs"
+  },
+  "dependencies": {
+    "music-metadata": "^7.14.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rahul.auris.desktop",
+    "productName": "Alya Beat",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "AlyaBeat-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Alya Beat",
+      "artifactName": "AlyaBeat-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "AlyaBeat-Portable-${version}.${ext}"
+    }
+  }
+}

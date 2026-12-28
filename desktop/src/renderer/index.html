@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" data-theme="midnight-rose">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: https: http: alya-local:; media-src 'self' https: http: alya-cache: alya-local: blob:; connect-src 'self' https: http: alya-cache: alya-local:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Alya Beat</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="ambient-bg" aria-hidden="true"></div>
+    <div id="ambient-bottom-glow" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <!-- Frameless Windows Title Bar -->
+      <header class="titlebar">
+        <div class="titlebar-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">Alya Beat</span>
+          <span class="brand-version" id="app-version">v4.2.5</span>
+        </div>
+        <div class="titlebar-search">
+          <input
+            id="global-search"
+            type="search"
+            placeholder="Search library or online music (Ctrl+K)..."
+            autocomplete="off"
+          />
+          <button id="online-search-btn" class="tb-action" type="button" title="Search online streams">
+            Search Online
+          </button>
+        </div>
+        <div class="window-controls">
+          <button id="win-min" type="button" aria-label="Minimize">&#8211;</button>
+          <button id="win-max" type="button" aria-label="Maximize">&#9633;</button>
+          <button id="win-close" class="win-close" type="button" aria-label="Close">&#10005;</button>
+        </div>
+      </header>
+
+      <div class="app-body">
+        <!-- Left Sidebar -->
+        <aside class="sidebar">
+          <nav class="nav-list" aria-label="Primary">
+            <button class="nav-item is-active" data-view="all-music" type="button">
+              <span class="nav-label">All Music</span>
+              <span class="nav-count" id="count-all">0</span>
+            </button>
+            <button class="nav-item" data-view="online" type="button">
+              <span class="nav-label">Discover</span>
+              <span class="nav-count" id="count-online"></span>
+            </button>
+            <button class="nav-item" data-view="liked" type="button">
+              <span class="nav-label">Liked</span>
+              <span class="nav-count" id="count-liked">0</span>
+            </button>
+            <button class="nav-item" data-view="history" type="button">
+              <span class="nav-label">Recent</span>
+              <span class="nav-count" id="count-history">0</span>
+            </button>
+            <button class="nav-item" data-view="queue" type="button">
+              <span class="nav-label">Up Next</span>
+              <span class="nav-count" id="count-queue">0</span>
+            </button>
+            <button class="nav-item" data-view="settings" type="button">
+              <span class="nav-label">Settings</span>
+            </button>
+          </nav>
+
+          <div class="sidebar-section">
+            <div class="sidebar-section-head">
+              <span>Library Folders</span>
+              <button id="btn-add-folder" class="icon-btn" type="button" title="Add music folder">+</button>
+            </div>
+            <div id="folder-list" class="folder-list"></div>
+          </div>
+
+          <div class="sidebar-footer">
+            <button id="btn-add-files" class="ghost-btn full" type="button">Import Audio Files</button>
+            <button id="btn-rescan" class="ghost-btn full" type="button">Rescan Folders</button>
+          </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-panel">
+          <!-- Track List View (All Music / Online / Liked / History / Queue) -->
+          <section id="view-tracks" class="view is-active">
+            <div class="view-header">
+              <div>
+                <h1 id="view-title">All Music</h1>
+                <p id="view-subtitle" class="view-subtitle">Instant cached library • Virtualized 120fps scrolling</p>
+              </div>
+              <div class="view-actions">
+                <select id="sort-select" class="select-input" aria-label="Sort tracks">
+                  <option value="title">Title A–Z</option>
+                  <option value="artist">Artist A–Z</option>
+                  <option value="recent">Recently Added</option>
+                  <option value="duration">Longest First</option>
+                </select>
+                <button id="btn-play-all" class="glow-play-btn" type="button">Play All</button>
+                <button id="btn-shuffle-all" class="ghost-btn" type="button">Shuffle</button>
+              </div>
+            </div>
+
+            <div class="list-header">
+              <span class="col-idx">#</span>
+              <span class="col-title">Track</span>
+              <span class="col-album">Album</span>
+              <span class="col-dur">Time</span>
+              <span class="col-actions"></span>
+            </div>
+
+            <div class="virtual-wrap">
+              <div id="virtual-list" class="virtual-list" tabindex="0"></div>
+              <div id="empty-state" class="empty-state" style="display:none;">
+                <h2 id="empty-title">Your library is empty</h2>
+                <p id="empty-desc">Add a music folder or drag and drop MP3, FLAC, M4A, Opus, or WAV files here.</p>
+                <button id="empty-add-btn" class="glow-play-btn" type="button">Add Music Folder</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Settings View -->
+          <section id="view-settings" class="view">
+            <div class="view-header">
+              <div>
+                <h1>Playback &amp; Performance</h1>
+                <p class="view-subtitle">Zero-stall dual-deck engine, crossfade curves, and disk caching</p>
+              </div>
+            </div>
+
+            <div class="settings-grid">
+              <div class="settings-card">
+                <h2>Dual-Deck Crossfade</h2>
+                <label class="setting-row">
+                  <span>Crossfade duration (Equal-Power)</span>
+                  <span class="setting-val" id="crossfade-val">3s</span>
+                </label>
+                <input id="setting-crossfade" type="range" min="0" max="12" step="1" value="3" />
+
+                <label class="setting-toggle">
+                  <span>Crossfade on manual Next/Prev</span>
+                  <input id="setting-crossfade-manual" type="checkbox" />
+                </label>
+                <label class="setting-toggle">
+                  <span>Smart Preloading (10s / 45s standby deck)</span>
+                  <input id="setting-preload" type="checkbox" checked />
+                </label>
+                <label class="setting-toggle">
+                  <span>Auto-skip stuck or dead streams</span>
+                  <input id="setting-autoskip" type="checkbox" checked />
+                </label>
+              </div>
+
+              <div class="settings-card">
+                <h2>500 MB LRU Disk Audio Cache</h2>
+                <p id="cache-stats-text" class="muted">Calculating cache usage...</p>
+                <div class="cache-bar">
+                  <div id="cache-bar-fill" class="cache-bar-fill"></div>
+                </div>
+                <label class="setting-toggle">
+                  <span>Enable disk pre-caching</span>
+                  <input id="setting-cache-enabled" type="checkbox" checked />
+                </label>
+                <label class="setting-row">
+                  <span>Preferred online bitrate</span>
+                  <select id="setting-bitrate" class="select-input">
+                    <option value="96">96 kbps (Ultra fast)</option>
+                    <option value="160" selected>160 kbps (Balanced)</option>
+                    <option value="320">320 kbps (High)</option>
+                  </select>
+                </label>
+                <button id="btn-clear-cache" class="ghost-btn danger" type="button">Clear Audio Cache</button>
+              </div>
+
+              <div class="settings-card">
+                <h2>Theme &amp; Ambient Glow</h2>
+                <div class="theme-grid">
+                  <button class="theme-btn" data-theme-choice="midnight-rose" type="button">Midnight Rose</button>
+                  <button class="theme-btn" data-theme-choice="obsidian-cyan" type="button">Obsidian Cyan</button>
+                  <button class="theme-btn" data-theme-choice="violet-velvet" type="button">Violet Velvet</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- Frosted Ambient Bottom Dock Player -->
+      <footer class="player-dock">
+        <div class="dock-left">
+          <div class="dock-art-wrap" id="dock-art-wrap">
+            <img id="dock-art" class="dock-art" alt="" loading="lazy" decoding="async" />
+            <div id="dock-art-fallback" class="dock-art-fallback">AB</div>
+          </div>
+          <div class="dock-meta">
+            <div class="dock-title-row">
+              <span id="dock-title" class="dock-title">Nothing playing</span>
+              <span id="dock-eq" class="mini-eq" aria-hidden="true">
+                <i></i><i></i><i></i><i></i>
+              </span>
+            </div>
+            <div id="dock-artist" class="dock-artist">Select a song or drop audio files</div>
+            <div id="dock-status" class="dock-status"></div>
+          </div>
+          <button id="dock-like" class="icon-btn" type="button" title="Like track" aria-label="Like track">&#9829;</button>
+        </div>
+
+        <div class="dock-center">
+          <div class="transport-row">
+            <button id="btn-shuffle" class="icon-btn" type="button" title="Shuffle">&#8646;</button>
+            <button id="btn-prev" class="icon-btn" type="button" title="Previous">&#9198;</button>
+            <button id="btn-play" class="play-circle" type="button" title="Play / Pause">&#9654;</button>
+            <button id="btn-next" class="icon-btn" type="button" title="Next">&#9197;</button>
+            <button id="btn-repeat" class="icon-btn" type="button" title="Repeat">&#8635;</button>
+          </div>
+          <div class="seek-row">
+            <span id="time-current" class="time-text">0:00</span>
+            <div id="seek-bar" class="seek-bar" role="slider" aria-label="Seek" tabindex="0">
+              <div id="seek-buffered" class="seek-buffered"></div>
+              <div id="seek-progress" class="seek-progress"></div>
+            </div>
+            <span id="time-total" class="time-text">0:00</span>
+          </div>
+        </div>
+
+        <div class="dock-right">
+          <span id="deck-indicator" class="deck-label" title="Active audio deck">A</span>
+          <button id="btn-mute" class="icon-btn" type="button" title="Mute / Unmute">&#128266;</button>
+          <input id="volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume" />
+        </div>
+      </footer>
+    </div>
+
+    <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+      <div class="drop-card">Drop audio files or folders to add instantly</div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
