@@ -55,6 +55,10 @@ jobs:
         working-directory: desktop
         run: npm run check
 
+      - name: Ensure desktop app icon exists
+        working-directory: desktop
+        run: node scripts/ensure-icon.cjs
+
       - name: Build Windows EXE installer and portable
         working-directory: desktop
         env:
