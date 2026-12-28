@@ -19,10 +19,12 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -117,7 +119,9 @@ class PlaybackController(
     private var tickerJob: Job? = null
     private var radioJob: Job? = null
     private var prefetchJob: Job? = null
+    private var preCacheJob: Job? = null
     private var stageNextJob: Job? = null
+    private val activePreCacheWriters = ConcurrentHashMap<String, CacheWriter>()
     private var sleepTimerJob: Job? = null
     private var sponsorFetchJob: Job? = null
     @Volatile
@@ -472,6 +476,7 @@ class PlaybackController(
     }
 
     fun detachPlayer() {
+        cancelPreCaching()
         manualSkipFadeJob?.cancel()
         manualSkipFadeJob = null
         isManualSkipFading = false
@@ -1386,9 +1391,18 @@ class PlaybackController(
     }
 
     private fun evictStreamCache(track: Track) {
-        resolvedStreamCache.remove(track.id)
+        val removed = resolvedStreamCache.remove(track.id)
         saavnClient.invalidateCachedStream(track.id, track.title, track.artistText)
         ytStreamResolver.invalidate(track.id)
+        val cachedKey = removed?.stream?.let { resolveAudioCacheKey(track.id, it) }
+        if (cachedKey != null && cachedKey != track.id) {
+            activePreCacheWriters.remove(cachedKey)?.let { writer ->
+                runCatching { writer.cancel() }
+            }
+        }
+        activePreCacheWriters.remove(track.id)?.let { writer ->
+            runCatching { writer.cancel() }
+        }
     }
 
     private fun isExpiredOrForbiddenHttpError(error: PlaybackException): Boolean {
@@ -1722,6 +1736,90 @@ class PlaybackController(
         null
     }
 
+    private fun resolveAudioCacheKey(mediaId: String, stream: PlayableStream): String =
+        stream.cacheKey?.takeIf { it.isNotBlank() } ?: mediaId
+
+    private fun buildHttpDataSourceFactory(stream: PlayableStream): DefaultHttpDataSource.Factory {
+        val userAgent = stream.headers["User-Agent"]?.takeIf { it.isNotBlank() } ?: MEDIA3_USER_AGENT
+        val extraProps = buildMap {
+            put("Connection", "keep-alive")
+            stream.headers.forEach { (k, v) ->
+                if (!k.equals("User-Agent", ignoreCase = true)) {
+                    put(k, v)
+                }
+            }
+        }
+        return DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(18_000)
+            .setDefaultRequestProperties(extraProps)
+    }
+
+    private fun cancelPreCaching() {
+        preCacheJob?.cancel()
+        preCacheJob = null
+        val snapshot = activePreCacheWriters.values.toList()
+        activePreCacheWriters.clear()
+        snapshot.forEach { writer ->
+            runCatching { writer.cancel() }
+        }
+    }
+
+    private suspend fun preCacheAudioBytes(track: Track, stream: PlayableStream) {
+        val s = settingsStore.state.value
+        if (s.dataSaver || !s.smartPreloadingEnabled) return
+        if (stream.isLocal || stream.manifest != StreamManifest.NONE) return
+        if (offlineDownloadManager.getOfflineFile(track.id) != null) return
+        if (!EclipseRemoteManager.isFeatureEnabled("audio_cache_enabled", true)) return
+
+        val cacheKey = resolveAudioCacheKey(track.id, stream)
+        val alreadyCached = runCatching {
+            audioCache.getCachedBytes(cacheKey, 0L, PRE_CACHE_BYTES)
+        }.getOrDefault(0L)
+        if (alreadyCached >= PRE_CACHE_BYTES) return
+
+        // Avoid spawning duplicate CacheWriters for the same key
+        if (activePreCacheWriters.containsKey(cacheKey)) return
+
+        withContext(Dispatchers.IO) {
+            val httpFactory = buildHttpDataSourceFactory(stream)
+            val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
+            val cacheDataSource = CacheDataSource.Factory()
+                .setCache(audioCache)
+                .setUpstreamDataSourceFactory(upstreamFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                .createDataSourceForDownloading()
+
+            val dataSpec = DataSpec.Builder()
+                .setUri(Uri.parse(stream.url))
+                .setKey(cacheKey)
+                .setPosition(0L)
+                .setLength(PRE_CACHE_BYTES)
+                .build()
+
+            val writer = CacheWriter(
+                cacheDataSource,
+                dataSpec,
+                ByteArray(16 * 1024),
+                null,
+            )
+            val previous = activePreCacheWriters.putIfAbsent(cacheKey, writer)
+            if (previous != null) return@withContext
+            try {
+                writer.cache()
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                runCatching { writer.cancel() }
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Byte pre-cache skipped for ${track.id}: ${e.message}")
+            } finally {
+                activePreCacheWriters.remove(cacheKey, writer)
+            }
+        }
+    }
+
     private fun buildMediaSource(
         mediaId: String,
         stream: PlayableStream,
@@ -1742,21 +1840,7 @@ class PlaybackController(
                 .createMediaSource(localItem)
         }
 
-        val userAgent = stream.headers["User-Agent"]?.takeIf { it.isNotBlank() } ?: MEDIA3_USER_AGENT
-        val extraProps = buildMap {
-            put("Connection", "keep-alive")
-            stream.headers.forEach { (k, v) ->
-                if (!k.equals("User-Agent", ignoreCase = true)) {
-                    put(k, v)
-                }
-            }
-        }
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(18_000)
-            .setDefaultRequestProperties(extraProps)
+        val httpFactory = buildHttpDataSourceFactory(stream)
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
         val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(5)
 
@@ -1795,15 +1879,17 @@ class PlaybackController(
                 } else {
                     upstreamFactory
                 }
-                val itemBuilder = MediaItem.Builder()
+                val cacheKey = resolveAudioCacheKey(mediaId, stream)
+                val item = MediaItem.Builder()
                     .setMediaId(mediaId)
                     .setUri(stream.url)
+                    .setCustomCacheKey(cacheKey)
                     .setMediaMetadata(metadata)
-                stream.cacheKey?.let { itemBuilder.setCustomCacheKey(it) }
+                    .build()
                 val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
                 ProgressiveMediaSource.Factory(dataFactory, extractors)
                     .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(itemBuilder.build())
+                    .createMediaSource(item)
             }
         }
     }
@@ -2111,6 +2197,7 @@ class PlaybackController(
     }
 
     private fun onQueueTopologyChanged() {
+        cancelPreCaching()
         val st = _state.value
         val expectedNext = resolveNextTarget(st, allowNewShufflePick = false)
         if (expectedNext == null || expectedNext.second.id != stagedNextTrackId || expectedNext.first != stagedNextQueueIndex) {
@@ -2261,6 +2348,14 @@ class PlaybackController(
                     stagedNextQueueIndex = nextIdx
                     stagedNextStream = resolvedStream
                 }
+
+                // Immediately pre-buffer the first 512 KB into SimpleCache for 0-second playback start
+                if (resolvedStream != null && nextOfflineSource == null) {
+                    preCacheJob?.cancel()
+                    preCacheJob = scope.launch(Dispatchers.IO) {
+                        preCacheAudioBytes(nextTrack, resolvedStream)
+                    }
+                }
             } finally {
                 if (stagingNextTrackId == nextTrack.id) {
                     stagingNextTrackId = null
@@ -2350,6 +2445,7 @@ class PlaybackController(
         }
 
         if (!settingsStore.state.value.smartPreloadingEnabled) {
+            cancelPreCaching()
             if (stagedNextTrackId != null) removeStagedNextFromPlayer()
             return
         }
@@ -2364,7 +2460,7 @@ class PlaybackController(
             val dataSaver = s.dataSaver
             val audioQuality = effectiveAudioQuality(dataSaver, s.audioQuality)
             upcomingRemote.forEachIndexed { idx, nextTrack ->
-                runCatching {
+                val resolved = runCatching {
                     withTimeoutOrNull(7_000L) {
                         resolveStreamWithCrossFallback(
                             track = nextTrack,
@@ -2374,13 +2470,17 @@ class PlaybackController(
                             bypassCache = false,
                         )
                     }
-                }
+                }.getOrNull()
                 // As soon as the immediate next track is resolved, stage it in ExoPlayer if we're in the lead window!
                 if (idx == 0) {
                     val curState = _state.value
                     if (curState.currentTrack?.id == current.id && curState.durationMs > 0L) {
                         maybeStageNextInExoPlayer(posMs = curState.positionMs, durMs = curState.durationMs)
                     }
+                }
+                // Pre-buffer the first 512 KB into SimpleCache (skipped when dataSaver or smartPreloading is off)
+                if (resolved != null && !s.dataSaver && s.smartPreloadingEnabled) {
+                    preCacheAudioBytes(nextTrack, resolved)
                 }
             }
         }
@@ -2405,6 +2505,7 @@ class PlaybackController(
         const val STREAM_EXPIRY_SAFETY_MS = 90_000L
         const val MAX_SAAVN_CACHE_AGE_MS = 45 * 60_000L
         const val MAX_YT_CACHE_AGE_MS = 20 * 60_000L
+        const val PRE_CACHE_BYTES = 512L * 1024L
         const val MEDIA3_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
     }

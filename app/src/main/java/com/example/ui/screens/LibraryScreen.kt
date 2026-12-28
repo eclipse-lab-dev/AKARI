@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +105,8 @@ import com.example.ui.theme.AurisMotion
 import com.example.ui.theme.AurisType
 import com.example.ui.theme.LiquidGlassTokens
 import com.example.ui.theme.liquidGlass
+
+private const val LIBRARY_PAGE_SIZE = 40
 
 private enum class LibraryTab(val label: String) {
     SONGS("All Tracks"),
@@ -477,7 +481,37 @@ fun LibraryScreen(
             },
             label = "library_tab_content",
         ) { activeTab ->
+            val listState = rememberLazyListState()
+            var visibleLimit by remember(activeTab, sortMode, activeGridFlag) {
+                mutableIntStateOf(LIBRARY_PAGE_SIZE)
+            }
+            val totalItemCount = when (activeTab) {
+                LibraryTab.SONGS -> sortedSongs.size
+                LibraryTab.PLAYLISTS -> playlists.size
+                LibraryTab.LIKED -> sortedLikedTracks.size
+                LibraryTab.DOWNLOADS -> sortedDownloadedTracks.size
+                LibraryTab.FOLDERS -> folderEntries.size
+                LibraryTab.ALBUMS -> albumEntries.size
+                LibraryTab.ARTISTS -> artistEntries.size
+                LibraryTab.GENRES -> genreEntries.size
+            }
+            val shouldLoadMore by remember(listState, totalItemCount) {
+                derivedStateOf {
+                    if (visibleLimit >= totalItemCount) return@derivedStateOf false
+                    val layout = listState.layoutInfo
+                    val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val totalLayout = layout.totalItemsCount
+                    totalLayout > 0 && lastVisible >= (totalLayout - 8).coerceAtLeast(0)
+                }
+            }
+            LaunchedEffect(shouldLoadMore, totalItemCount) {
+                if (shouldLoadMore && visibleLimit < totalItemCount) {
+                    visibleLimit = (visibleLimit + LIBRARY_PAGE_SIZE).coerceAtMost(totalItemCount)
+                }
+            }
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("library_list"),
@@ -495,7 +529,7 @@ fun LibraryScreen(
                         LibraryTab.GENRES -> formatCount(genreEntries.size, "Genre", "Genres")
                         LibraryTab.PLAYLISTS -> ""
                     }
-                    item(key = "controls_row_${activeTab.name}") {
+                    item(key = "controls_row_${activeTab.name}", contentType = "controls") {
                         LibraryHeaderControlsRow(
                             countText = countLabel,
                             sortMode = sortMode,
@@ -514,7 +548,7 @@ fun LibraryScreen(
                     // 1. ALL TRACKS TAB
                     LibraryTab.SONGS -> {
                         if (sortedSongs.isNotEmpty()) {
-                            item(key = "songs_play_shuffle") {
+                            item(key = "songs_play_shuffle", contentType = "actions") {
                                 LibraryPlayShuffleRow(
                                     onPlayAll = { onPlayQueue(sortedSongs, false) },
                                     onShuffle = { onPlayQueue(sortedSongs, true) },
@@ -523,22 +557,26 @@ fun LibraryScreen(
                         }
 
                         if (!hasAudioPermission) {
-                            item(key = "songs_local_perm") {
+                            item(key = "songs_local_perm", contentType = "banner") {
                                 LocalPermissionBanner(onRequestAudioPermission = onRequestAudioPermission)
                             }
                         }
 
                         if (sortedSongs.isEmpty() && hasAudioPermission) {
-                            item(key = "songs_empty") {
+                            item(key = "songs_empty", contentType = "empty") {
                                 EmptyLibraryCard(
                                     title = "No songs yet",
                                     body = "Local audio files in your Music folders and liked songs will appear here.",
                                 )
                             }
                         } else if (activeGridFlag) {
-                            val rows = sortedSongs.chunked(2)
-                            items(rows.size, key = { idx -> "song_grid_$idx" }) { idx ->
-                                val pair = rows[idx]
+                            val visibleSongs = sortedSongs.take(visibleLimit)
+                            val rows = visibleSongs.chunked(2)
+                            items(
+                                items = rows,
+                                key = { pair -> "song_grid_${pair[0].id}_${pair.getOrNull(1)?.id.orEmpty()}" },
+                                contentType = { "song_grid_row" },
+                            ) { pair ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -566,7 +604,12 @@ fun LibraryScreen(
                                 }
                             }
                         } else {
-                            items(sortedSongs, key = { "song_${it.id}" }) { track ->
+                            val visibleSongs = sortedSongs.take(visibleLimit)
+                            items(
+                                items = visibleSongs,
+                                key = { "song_${it.id}" },
+                                contentType = { "song_row" },
+                            ) { track ->
                                 TrackListRow(
                                     track = track,
                                     isPlaying = track.id == currentTrackId,
@@ -674,14 +717,19 @@ fun LibraryScreen(
                     }
 
                     if (playlists.isEmpty()) {
-                        item(key = "empty_playlists") {
+                        item(key = "empty_playlists", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No playlists yet",
                                 body = "Tap + above to create a playlist for your YouTube Music, JioSaavn, and local songs.",
                             )
                         }
                     } else {
-                        items(playlists, key = { "pl_${it.id}" }) { pl ->
+                        val visiblePlaylists = playlists.take(visibleLimit)
+                        items(
+                            items = visiblePlaylists,
+                            key = { "pl_${it.id}" },
+                            contentType = { "playlist_row" },
+                        ) { pl ->
                             UserPlaylistRow(
                                 playlist = pl,
                                 onClick = { onOpenPlaylist(pl) },
@@ -694,7 +742,7 @@ fun LibraryScreen(
                 // 3. LIKED SONGS TAB
                 LibraryTab.LIKED -> {
                     if (sortedLikedTracks.isNotEmpty()) {
-                        item(key = "liked_play_shuffle") {
+                        item(key = "liked_play_shuffle", contentType = "actions") {
                             LibraryPlayShuffleRow(
                                 onPlayAll = { onPlayQueue(sortedLikedTracks, false) },
                                 onShuffle = { onPlayQueue(sortedLikedTracks, true) },
@@ -703,16 +751,19 @@ fun LibraryScreen(
                     }
 
                     if (sortedLikedTracks.isEmpty()) {
-                        item(key = "liked_empty") {
+                        item(key = "liked_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No liked songs yet",
                                 body = "Tap the heart button while listening to collect your favourites here.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = sortedLikedTracks.chunked(2)
-                        items(rows.size, key = { idx -> "liked_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = sortedLikedTracks.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "liked_grid_${pair[0].id}_${pair.getOrNull(1)?.id.orEmpty()}" },
+                            contentType = { "liked_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -740,7 +791,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(sortedLikedTracks, key = { "liked_${it.id}" }) { track ->
+                        val visibleLiked = sortedLikedTracks.take(visibleLimit)
+                        items(
+                            items = visibleLiked,
+                            key = { "liked_${it.id}" },
+                            contentType = { "liked_row" },
+                        ) { track ->
                             TrackListRow(
                                 track = track,
                                 isPlaying = track.id == currentTrackId,
@@ -755,7 +811,7 @@ fun LibraryScreen(
                 // 4. DOWNLOADS TAB
                 LibraryTab.DOWNLOADS -> {
                     if (sortedDownloadedTracks.isNotEmpty()) {
-                        item(key = "downloads_play_shuffle") {
+                        item(key = "downloads_play_shuffle", contentType = "actions") {
                             LibraryPlayShuffleRow(
                                 onPlayAll = { onPlayQueue(sortedDownloadedTracks, false) },
                                 onShuffle = { onPlayQueue(sortedDownloadedTracks, true) },
@@ -764,16 +820,19 @@ fun LibraryScreen(
                     }
 
                     if (sortedDownloadedTracks.isEmpty()) {
-                        item(key = "downloads_empty") {
+                        item(key = "downloads_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No offline downloads yet",
                                 body = "Save tracks from Now Playing or track options for zero-data offline listening.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = sortedDownloadedTracks.chunked(2)
-                        items(rows.size, key = { idx -> "dl_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = sortedDownloadedTracks.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "dl_grid_${pair[0].id}_${pair.getOrNull(1)?.id.orEmpty()}" },
+                            contentType = { "dl_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -801,7 +860,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(sortedDownloadedTracks, key = { "dl_${it.id}" }) { track ->
+                        val visibleDownloads = sortedDownloadedTracks.take(visibleLimit)
+                        items(
+                            items = visibleDownloads,
+                            key = { "dl_${it.id}" },
+                            contentType = { "dl_row" },
+                        ) { track ->
                             TrackListRow(
                                 track = track,
                                 isPlaying = track.id == currentTrackId,
@@ -815,7 +879,7 @@ fun LibraryScreen(
 
                 // 5. FOLDERS TAB
                 LibraryTab.FOLDERS -> {
-                    item(key = "folders_manage_row") {
+                    item(key = "folders_manage_row", contentType = "actions") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -833,20 +897,23 @@ fun LibraryScreen(
                     }
 
                     if (!hasAudioPermission) {
-                        item(key = "folders_perm") {
+                        item(key = "folders_perm", contentType = "banner") {
                             LocalPermissionBanner(onRequestAudioPermission = onRequestAudioPermission)
                         }
                     } else if (folderEntries.isEmpty()) {
-                        item(key = "folders_empty") {
+                        item(key = "folders_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No audio folders found",
                                 body = "Local audio folders on your device will appear here once music is detected.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = folderEntries.chunked(2)
-                        items(rows.size, key = { idx -> "folder_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = folderEntries.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "folder_grid_${pair[0].path}_${pair.getOrNull(1)?.path.orEmpty()}" },
+                            contentType = { "folder_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -878,7 +945,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(folderEntries, key = { "folder_${it.path}" }) { folder ->
+                        val visibleFolders = folderEntries.take(visibleLimit)
+                        items(
+                            items = visibleFolders,
+                            key = { "folder_${it.path}" },
+                            contentType = { "folder_row" },
+                        ) { folder ->
                             CollectionListRow(
                                 title = folder.displayName,
                                 subtitle = "${folder.path} · ${formatCount(folder.tracks.size, "song", "songs")}",
@@ -894,16 +966,19 @@ fun LibraryScreen(
                 // 4. ALBUMS TAB
                 LibraryTab.ALBUMS -> {
                     if (albumEntries.isEmpty()) {
-                        item(key = "albums_empty") {
+                        item(key = "albums_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No albums yet",
                                 body = "Albums from your local library and saved albums will appear here.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = albumEntries.chunked(2)
-                        items(rows.size, key = { idx -> "album_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = albumEntries.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "album_grid_${pair[0].id}_${pair.getOrNull(1)?.id.orEmpty()}" },
+                            contentType = { "album_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1001,7 +1076,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(albumEntries, key = { "alb_${it.id}_${it.title}" }) { alb ->
+                        val visibleAlbums = albumEntries.take(visibleLimit)
+                        items(
+                            items = visibleAlbums,
+                            key = { "alb_${it.id}_${it.title}" },
+                            contentType = { "album_row" },
+                        ) { alb ->
                             AlbumListRow(
                                 album = alb,
                                 onOpen = {
@@ -1030,16 +1110,19 @@ fun LibraryScreen(
                 // 5. ARTISTS TAB
                 LibraryTab.ARTISTS -> {
                     if (artistEntries.isEmpty()) {
-                        item(key = "artists_empty") {
+                        item(key = "artists_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No artists yet",
                                 body = "Artists from your local songs, liked tracks, and followed artists will appear here.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = artistEntries.chunked(2)
-                        items(rows.size, key = { idx -> "artist_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = artistEntries.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "artist_grid_${pair[0].id}_${pair.getOrNull(1)?.id.orEmpty()}" },
+                            contentType = { "artist_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1091,7 +1174,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(artistEntries, key = { "art_${it.id}_${it.name}" }) { artist ->
+                        val visibleArtists = artistEntries.take(visibleLimit)
+                        items(
+                            items = visibleArtists,
+                            key = { "art_${it.id}_${it.name}" },
+                            contentType = { "artist_row" },
+                        ) { artist ->
                             CollectionListRow(
                                 title = artist.name,
                                 subtitle = artist.subtitle,
@@ -1117,16 +1205,19 @@ fun LibraryScreen(
                 // 6. GENRES TAB
                 LibraryTab.GENRES -> {
                     if (genreEntries.isEmpty()) {
-                        item(key = "genres_empty") {
+                        item(key = "genres_empty", contentType = "empty") {
                             EmptyLibraryCard(
                                 title = "No genres yet",
                                 body = "Add songs or grant local music access to browse tracks grouped by genre.",
                             )
                         }
                     } else if (activeGridFlag) {
-                        val rows = genreEntries.chunked(2)
-                        items(rows.size, key = { idx -> "genre_grid_$idx" }) { idx ->
-                            val pair = rows[idx]
+                        val rows = genreEntries.take(visibleLimit).chunked(2)
+                        items(
+                            items = rows,
+                            key = { pair -> "genre_grid_${pair[0].name}_${pair.getOrNull(1)?.name.orEmpty()}" },
+                            contentType = { "genre_grid_row" },
+                        ) { pair ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1158,7 +1249,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        items(genreEntries, key = { "genre_${it.name}" }) { genre ->
+                        val visibleGenres = genreEntries.take(visibleLimit)
+                        items(
+                            items = visibleGenres,
+                            key = { "genre_${it.name}" },
+                            contentType = { "genre_row" },
+                        ) { genre ->
                             CollectionListRow(
                                 title = genre.name,
                                 subtitle = formatCount(genre.tracks.size, "song", "songs"),

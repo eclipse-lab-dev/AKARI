@@ -12,6 +12,7 @@ import com.example.BuildConfig
 import com.example.data.AurisSettings
 import com.example.data.BackupRestoreHelper
 import com.example.data.BackupSummary
+import com.example.data.LocalTrackEntity
 import com.example.data.SpotifyLinkedEntry
 import com.example.lyrics.LyricsDocument
 import com.example.sources.RemoteConfigPayload
@@ -274,6 +275,8 @@ class AurisViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
     private var localPlaylistJob: Job? = null
+    private var localSyncJob: Job? = null
+    private var localCacheLoaded: Boolean = false
     private var lastLyricsTrackId: String? = null
 
     private val _audioCacheSizeBytes = MutableStateFlow(0L)
@@ -395,15 +398,70 @@ class AurisViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshLocalAudio() {
         val granted = app.localAudioSource.hasPermission()
         _hasAudioPermission.value = granted
+        localSyncJob?.cancel()
         if (!granted) {
+            localCacheLoaded = false
             _localTracks.value = emptyList()
             _folders.value = emptyList()
+            localSyncJob = viewModelScope.launch(Dispatchers.IO) {
+                runCatching { app.database.localTrackDao().clearAll() }
+            }
             return
         }
-        viewModelScope.launch {
-            val excluded = settings.value.excludedFolders
-            _localTracks.value = app.localAudioSource.scanTracks(excluded)
-            _folders.value = app.localAudioSource.scanFolders(excluded)
+        val excluded = settings.value.excludedFolders
+        localSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            val localDao = app.database.localTrackDao()
+            val cachedEntities = runCatching { localDao.getAll() }.getOrDefault(emptyList())
+            val cachedById = cachedEntities.associateBy { it.id }
+
+            // 1. Emit cached local tracks immediately on startup (0ms UI render)
+            if (!localCacheLoaded) {
+                localCacheLoaded = true
+                if (cachedEntities.isNotEmpty()) {
+                    val cachedTracks = cachedEntities.map { it.toDomain() }
+                    val filteredCached = if (excluded.isEmpty()) cachedTracks else cachedTracks.filter { it.localFolder !in excluded }
+                    val cachedFolders = app.localAudioSource.foldersFromTracks(cachedTracks, excluded)
+                    _localTracks.value = filteredCached
+                    _folders.value = cachedFolders
+                }
+            }
+
+            // 2. Immediately run background MediaStore scan & diff against Room cache
+            val scannedAll = app.localAudioSource.scan(excludedFolders = emptySet())
+            val scannedEntities = scannedAll.map(LocalTrackEntity::fromDomain)
+            val scannedIds = scannedEntities.mapTo(HashSet(scannedEntities.size)) { it.id }
+
+            val changedOrAdded = scannedEntities.filter { entity ->
+                val prev = cachedById[entity.id]
+                prev == null || prev != entity
+            }
+            val deletedCount = cachedById.keys.count { it !in scannedIds }
+            val hasChanges = changedOrAdded.isNotEmpty() || deletedCount > 0
+
+            if (hasChanges) {
+                runCatching {
+                    if (changedOrAdded.isNotEmpty()) {
+                        changedOrAdded.chunked(250).forEach { chunk ->
+                            localDao.upsertAll(chunk)
+                        }
+                    }
+                    if (deletedCount > 0) {
+                        localDao.deleteMissingIds(scannedIds)
+                    }
+                }
+            }
+
+            val filteredScanned = if (excluded.isEmpty()) scannedAll else scannedAll.filter { it.localFolder !in excluded }
+            val scannedFolders = app.localAudioSource.foldersFromTracks(scannedAll, excluded)
+
+            // Update UI state only if tracks changed, folders changed, or excluded filter produced a different view
+            if (hasChanges ||
+                filteredScanned != _localTracks.value ||
+                scannedFolders != _folders.value
+            ) {
+                _localTracks.value = filteredScanned
+                _folders.value = scannedFolders
+            }
         }
     }
 

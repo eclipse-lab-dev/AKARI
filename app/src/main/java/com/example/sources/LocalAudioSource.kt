@@ -137,19 +137,25 @@ class LocalAudioSource(private val context: Context) {
             }.getOrDefault(emptyList())
         }
 
+    suspend fun scan(excludedFolders: Set<String> = emptySet()): List<Track> =
+        scanTracks(excludedFolders)
+
+    fun foldersFromTracks(tracks: List<Track>, excludedFolders: Set<String>): List<FolderSummary> =
+        tracks.groupBy { it.localFolder ?: "Music" }
+            .map { (path, list) ->
+                FolderSummary(
+                    path = path,
+                    displayName = path.trimEnd('/').substringAfterLast('/').ifBlank { "Music" },
+                    trackCount = list.size,
+                    included = path !in excludedFolders,
+                )
+            }
+            .sortedByDescending { it.trackCount }
+
     suspend fun scanFolders(excludedFolders: Set<String>): List<FolderSummary> =
         withContext(Dispatchers.IO) {
             val all = scanTracks(excludedFolders = emptySet())
-            all.groupBy { it.localFolder ?: "Music" }
-                .map { (path, list) ->
-                    FolderSummary(
-                        path = path,
-                        displayName = path.trimEnd('/').substringAfterLast('/').ifBlank { "Music" },
-                        trackCount = list.size,
-                        included = path !in excludedFolders,
-                    )
-                }
-                .sortedByDescending { it.trackCount }
+            foldersFromTracks(all, excludedFolders)
         }
 
     private fun normalizeFolder(raw: String): String {

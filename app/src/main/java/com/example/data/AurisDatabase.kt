@@ -11,6 +11,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.model.ArtistRef
 import com.example.model.SourceOrigin
 import com.example.model.Track
@@ -121,6 +123,82 @@ data class SavedQueueEntity(
     @PrimaryKey val position: Int,
     val trackId: String,
 )
+
+@Entity(tableName = "local_tracks")
+data class LocalTrackEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val artistName: String,
+    val albumId: String?,
+    val albumTitle: String?,
+    val artworkUrl: String?,
+    val durationMs: Long,
+    val localUri: String,
+    val localFolder: String?,
+    val genre: String?,
+    val addedAtMs: Long,
+) {
+    fun toDomain(): Track = Track(
+        id = id,
+        title = title,
+        artists = listOf(ArtistRef(null, artistName.ifBlank { "Unknown Artist" })),
+        albumId = albumId,
+        albumTitle = albumTitle,
+        artworkUrl = artworkUrl,
+        durationMs = durationMs,
+        source = SourceOrigin.LOCAL,
+        localUri = localUri,
+        localFolder = localFolder,
+        genre = genre,
+        addedAtMs = addedAtMs,
+    )
+
+    companion object {
+        fun fromDomain(track: Track): LocalTrackEntity = LocalTrackEntity(
+            id = track.id,
+            title = track.title,
+            artistName = track.artistText,
+            albumId = track.albumId,
+            albumTitle = track.albumTitle,
+            artworkUrl = track.artworkUrl,
+            durationMs = track.durationMs,
+            localUri = track.localUri.orEmpty(),
+            localFolder = track.localFolder,
+            genre = track.genre,
+            addedAtMs = track.addedAtMs,
+        )
+    }
+}
+
+@Dao
+interface LocalTrackDao {
+    @Query("SELECT * FROM local_tracks ORDER BY addedAtMs DESC")
+    suspend fun getAll(): List<LocalTrackEntity>
+
+    @Query("SELECT id FROM local_tracks")
+    suspend fun getAllIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tracks: List<LocalTrackEntity>)
+
+    @Query("DELETE FROM local_tracks WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
+
+    @Query("DELETE FROM local_tracks")
+    suspend fun clearAll()
+
+    suspend fun deleteMissingIds(validIds: Set<String>) {
+        if (validIds.isEmpty()) {
+            clearAll()
+            return
+        }
+        val stale = getAllIds().filterNot { it in validIds }
+        if (stale.isEmpty()) return
+        stale.chunked(500).forEach { chunk ->
+            deleteByIds(chunk)
+        }
+    }
+}
 
 @Dao
 interface AurisDao {
@@ -265,16 +343,41 @@ interface AurisDao {
         SavedCollectionEntity::class,
         RecentSearchEntity::class,
         SavedQueueEntity::class,
+        LocalTrackEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AurisDatabase : RoomDatabase() {
     abstract fun dao(): AurisDao
+    abstract fun localTrackDao(): LocalTrackDao
 
     companion object {
         @Volatile
         private var instance: AurisDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `local_tracks` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artistName` TEXT NOT NULL,
+                        `albumId` TEXT,
+                        `albumTitle` TEXT,
+                        `artworkUrl` TEXT,
+                        `durationMs` INTEGER NOT NULL,
+                        `localUri` TEXT NOT NULL,
+                        `localFolder` TEXT,
+                        `genre` TEXT,
+                        `addedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
 
         fun get(context: Context): AurisDatabase =
             instance ?: synchronized(this) {
@@ -282,7 +385,11 @@ abstract class AurisDatabase : RoomDatabase() {
                     context.applicationContext,
                     AurisDatabase::class.java,
                     "auris_library.db",
-                ).fallbackToDestructiveMigration(true).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration(true)
+                    .build()
+                    .also { instance = it }
             }
     }
 }
