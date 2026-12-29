@@ -1,11 +1,11 @@
 {
-  "latestVersion": "4.2.8",
-  "latestVersionCode": 3810039,
+  "latestVersion": "4.2.9",
+  "latestVersionCode": 3810040,
   "releaseNotes": [
-    "Android v4.2.8: Wired OkHttpDataSource (IPv4-first DNS + HTTP/2 pooling) into ExoPlayer, fixed bitmapExecutor leak, and eliminated per-frame FFT visualizer allocations.",
-    "Eclipse Core: Added ForceUpdateGate, standard noticeBanner/remoteVariables schema support, hardened Dynamic Labs WebView, and HTTPS-only redirect enforcement.",
-    "Reliability & Security: Removed destructive Room migration fallback, stopped caching transient SponsorBlock errors, optimized launcher PNGs (~1.65 MB smaller), guarded CI signing keys, and added unit tests.",
-    "Desktop v1.1.0: Added pitch-locked playback speed (0.5x-2.0x), sleep timer with countdown, global OS media keys, Ctrl+L/Ctrl+Up/Down shortcuts, symlink-safe path checks, and quit-time cache flush."
+    "Morphe-style Fast Load: Eliminated redundant double HTTP stream probes on YouTube Music tracks and added DNS + Wave 1 InnerTube prewarming.",
+    "Zero-Stutter Streaming: Added ChunkedRangeDataSource (256 KB instant first chunk, then 1 MB bounded ranges) over pooled OkHttpDataSource to bypass YouTube CDN mid-song throttling.",
+    "Faster Start & Recovery: Tuned ExoPlayer buffers (0.6s startup, 1.6s rebuffer resume, 45s-120s cushion), removed CGNAT-unfriendly HTTP/2 pingInterval, cancelled competing CacheWriter locks on track switch, and raised lookahead pre-cache to 1 MB.",
+    "Lower Audio CPU: Precomputed FFT visualizer band edges and replaced Double hypot() with Float sqrt() on the audio thread."
   ],
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk"

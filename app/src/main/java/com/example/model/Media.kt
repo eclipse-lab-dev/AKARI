@@ -88,5 +88,6 @@ data class PlayableStream(
     val manifest: StreamManifest = StreamManifest.NONE,
     val cacheKey: String? = null,
     val resolvedSource: SourceOrigin? = null,
+    val preVerified: Boolean = false,
 )
 

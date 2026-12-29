@@ -173,21 +173,23 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        // Resilient mobile buffer: fast 1.8s startup, 40s-120s ahead buffer (absorbs mobile signal dips), 15s back-buffer for instant seek-back
+        // Fast Morphe-style startup (0.6s TTFA) + 45s-120s cushion ahead + 20s back-buffer for instant seek-back
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                40_000,   // minBufferMs
+                45_000,   // minBufferMs
                 120_000,  // maxBufferMs
-                1_800,    // bufferForPlaybackMs
-                4_000,    // bufferForPlaybackAfterRebufferMs
+                600,      // bufferForPlaybackMs (instant tap-to-sound)
+                1_600,    // bufferForPlaybackAfterRebufferMs (crisp recovery without 4s silence)
             )
-            .setBackBuffer(15_000, false)
+            .setBackBuffer(20_000, false)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val httpDataSourceFactory = OkHttpDataSource.Factory(app.httpClient)
-            .setUserAgent(MEDIA3_USER_AGENT)
-            .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
+        val httpDataSourceFactory = ChunkedRangeDataSource.Factory(
+            OkHttpDataSource.Factory(app.httpClient)
+                .setUserAgent(MEDIA3_USER_AGENT)
+                .setDefaultRequestProperties(mapOf("Connection" to "keep-alive")),
+        )
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val playbackDataSourceFactory = if (app.isAudioCacheEnabled()) {
             CacheDataSource.Factory()

@@ -562,7 +562,7 @@ class MultiSourceClient(
                         )
                     }.getOrNull()
                 }
-                if (cand != null && !validateStreamUrl(cand)) {
+                if (cand != null && !cand.preVerified && !validateStreamUrl(cand)) {
                     yt?.invalidate(track.id)
                     null
                 } else {
@@ -586,12 +586,12 @@ class MultiSourceClient(
                         )
                     }.getOrNull()
                 }
-                if (saavnAlt != null && validateStreamUrl(saavnAlt)) return saavnAlt
+                if (saavnAlt != null && (saavnAlt.preVerified || validateStreamUrl(saavnAlt))) return saavnAlt
             }
             val queryStream = withTimeoutOrNull(7_500L) {
                 runCatching { secondaryQueryFallback?.invoke() }.getOrNull()
             }
-            if (queryStream != null && validateStreamUrl(queryStream)) return queryStream
+            if (queryStream != null && (queryStream.preVerified || validateStreamUrl(queryStream))) return queryStream
             return null
         }
 
@@ -613,13 +613,13 @@ class MultiSourceClient(
                                 targetAlbum = track.albumTitle,
                             )
                         }.getOrNull()
-                    }?.takeIf(::validateStreamUrl)
+                    }?.takeIf { it.preVerified || validateStreamUrl(it) }
                     if (s != null) winner.complete(s) else if (remaining.decrementAndGet() == 0) winner.complete(null)
                 }
                 val queryJob = launch {
                     val q = withTimeoutOrNull(8_500L) {
                         runCatching { secondaryQueryFallback?.invoke() }.getOrNull()
-                    }?.takeIf(::validateStreamUrl)
+                    }?.takeIf { it.preVerified || validateStreamUrl(it) }
                     if (q != null) winner.complete(q) else if (remaining.decrementAndGet() == 0) winner.complete(null)
                 }
                 val hit = winner.await()

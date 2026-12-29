@@ -21,8 +21,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.SimpleCache
@@ -1107,6 +1107,7 @@ class PlaybackController(
         val track = _state.value.currentTrack ?: return
         loadJob?.cancel()
         stageNextJob?.cancel()
+        cancelPreCaching()
         clearStagedNextState()
         ensureConnected(promoteForeground = autoPlay)
         val generation = loadGeneration.incrementAndGet()
@@ -1739,7 +1740,10 @@ class PlaybackController(
     private fun resolveAudioCacheKey(mediaId: String, stream: PlayableStream): String =
         stream.cacheKey?.takeIf { it.isNotBlank() } ?: mediaId
 
-    private fun buildHttpDataSourceFactory(stream: PlayableStream): DefaultHttpDataSource.Factory {
+    private fun buildHttpDataSourceFactory(
+        stream: PlayableStream,
+        useChunking: Boolean = true,
+    ): androidx.media3.datasource.DataSource.Factory {
         val userAgent = stream.headers["User-Agent"]?.takeIf { it.isNotBlank() } ?: MEDIA3_USER_AGENT
         val extraProps = buildMap {
             put("Connection", "keep-alive")
@@ -1749,12 +1753,14 @@ class PlaybackController(
                 }
             }
         }
-        return DefaultHttpDataSource.Factory()
+        val okHttpFactory = OkHttpDataSource.Factory(httpClient)
             .setUserAgent(userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(18_000)
             .setDefaultRequestProperties(extraProps)
+        return if (useChunking) {
+            ChunkedRangeDataSource.Factory(okHttpFactory)
+        } else {
+            okHttpFactory
+        }
     }
 
     private fun cancelPreCaching() {
@@ -1840,7 +1846,10 @@ class PlaybackController(
                 .createMediaSource(localItem)
         }
 
-        val httpFactory = buildHttpDataSourceFactory(stream)
+        val httpFactory = buildHttpDataSourceFactory(
+            stream = stream,
+            useChunking = stream.manifest == StreamManifest.NONE,
+        )
         val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
         val loadErrorPolicy = DefaultLoadErrorHandlingPolicy(5)
 
@@ -2078,13 +2087,15 @@ class PlaybackController(
                                             TAG,
                                             "Silent position freeze #${stallRecoveryAttempts}/$MAX_RECOVERIES for ${current.id} at ${pos}ms (alternate=$useAlternate)",
                                         )
-                                        evictStreamCache(current)
+                                        if (useAlternate) {
+                                            evictStreamCache(current)
+                                        }
                                         loadCurrentTrack(
                                             autoPlay = true,
                                             startPositionMs = pos.coerceAtLeast(0L),
                                             isRecovery = true,
                                             preferAlternateSource = useAlternate,
-                                            bypassCache = true,
+                                            bypassCache = useAlternate,
                                         )
                                     }
                                 }
@@ -2505,7 +2516,7 @@ class PlaybackController(
         const val STREAM_EXPIRY_SAFETY_MS = 90_000L
         const val MAX_SAAVN_CACHE_AGE_MS = 45 * 60_000L
         const val MAX_YT_CACHE_AGE_MS = 20 * 60_000L
-        const val PRE_CACHE_BYTES = 512L * 1024L
+        const val PRE_CACHE_BYTES = 1024L * 1024L
         const val MEDIA3_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36"
     }

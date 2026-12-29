@@ -102,7 +102,11 @@ class YtStreamResolver(
      */
     suspend fun prewarm() = withContext(Dispatchers.IO) {
         coroutineScope {
-            WAVE1_APPS.take(2).forEach { app ->
+            launch(Dispatchers.IO) {
+                runCatching { java.net.InetAddress.getAllByName("youtubei.googleapis.com") }
+                runCatching { java.net.InetAddress.getAllByName("music.youtube.com") }
+            }
+            WAVE1_APPS.forEach { app ->
                 launch(Dispatchers.IO) {
                     runCatching { visitorFor(app) }
                 }
@@ -272,6 +276,7 @@ class YtStreamResolver(
                     manifest = StreamManifest.HLS,
                     cacheKey = "ytm:$videoId:hls",
                     resolvedSource = SourceOrigin.YTMUSIC,
+                    preVerified = verifiedOnly,
                 )
                 if (verifiedOnly) resolved[cacheKey] = stream
                 servedVia[cacheKey] = tag
@@ -298,6 +303,7 @@ class YtStreamResolver(
                         length = length,
                         fallbackExpiresAt = fb.expiresAtMs,
                         extraHeaders = fb.extraHeaders,
+                        preVerified = verifiedOnly,
                     )
                     if (verifiedOnly) resolved[cacheKey] = stream
                     servedVia[cacheKey] = tag
@@ -319,6 +325,7 @@ class YtStreamResolver(
                     length = len,
                     fallbackExpiresAt = fb.expiresAtMs,
                     extraHeaders = fb.extraHeaders,
+                    preVerified = false,
                 )
                 servedVia[cacheKey] = tag
                 return stream
@@ -505,6 +512,7 @@ class YtStreamResolver(
                     manifest = StreamManifest.NONE,
                     cacheKey = "ytm:$videoId:invidious",
                     resolvedSource = SourceOrigin.YTMUSIC,
+                    preVerified = true,
                 )
                 resolved[cacheKey] = stream
                 servedVia[cacheKey] = tag
@@ -524,6 +532,7 @@ class YtStreamResolver(
                 manifest = StreamManifest.HLS,
                 cacheKey = "ytm:$videoId:invidious_hls",
                 resolvedSource = SourceOrigin.YTMUSIC,
+                preVerified = true,
             )
             resolved[cacheKey] = stream
             servedVia[cacheKey] = tag
@@ -592,6 +601,7 @@ class YtStreamResolver(
                     manifest = StreamManifest.HLS,
                     cacheKey = "ytm:$videoId:hls",
                     resolvedSource = SourceOrigin.YTMUSIC,
+                    preVerified = true,
                 )
                 lastWorkingClient = app.name
                 resolved[cacheKey] = stream
@@ -737,6 +747,7 @@ class YtStreamResolver(
         length: Long?,
         fallbackExpiresAt: Long,
         extraHeaders: Map<String, String> = emptyMap(),
+        preVerified: Boolean = true,
     ): PlayableStream {
         val url = format.getString("url")
         val fullMime = format.optString("mimeType")
@@ -766,6 +777,7 @@ class YtStreamResolver(
             manifest = StreamManifest.NONE,
             cacheKey = "ytm:$videoId:$itag",
             resolvedSource = SourceOrigin.YTMUSIC,
+            preVerified = preVerified,
         )
     }
 
@@ -825,13 +837,13 @@ class YtStreamResolver(
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
-            .header("Range", "bytes=0-63")
+            .header("Range", "bytes=0-1")
             .get()
         extraHeaders.forEach { (k, v) -> builder.header(k, v) }
         fastClient.newCall(builder.build()).execute().use { resp ->
             if (!resp.isSuccessful) return false
             val body = resp.body ?: return false
-            body.source().request(2L)
+            body.source().request(1L)
         }
     } catch (_: IOException) {
         false

@@ -1,9 +1,9 @@
 {
   "githubOwner": "eclipse-lab-dev",
   "githubRepo": "eclipse-lab-dev/AKARI",
-  "latestVersion": "4.2.8",
-  "latestVersionCode": 3810039,
-  "releaseNotes": "Alya Beat v4.2.8: OkHttpDataSource for ExoPlayer, ForceUpdateGate & Eclipse Core schema upgrade, hardened HTTPS redirects & WebView, optimized launcher icons, safer CI signing/tests, plus Desktop v1.1.0 (speed control, sleep timer, global media keys).",
+  "latestVersion": "4.2.9",
+  "latestVersionCode": 3810040,
+  "releaseNotes": "Alya Beat v4.2.9: Morphe-style fast YouTube Music loading (no double HTTP probe, DNS+Wave1 prewarm, 0.6s buffer start), ChunkedRangeDataSource (256 KB -> 1 MB) over pooled OkHttpDataSource to stop mid-song stalling, 1 MB lookahead pre-cache, CacheWriter lock fix, and lower audio-thread FFT CPU.",
   "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
   "noticeTitle": "",

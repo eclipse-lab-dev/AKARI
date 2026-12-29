@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
@@ -87,6 +86,12 @@ class EqualiserProcessor : BaseAudioProcessor() {
     private val rawBands = FloatArray(VISUALIZER_BAR_COUNT)
     private val outputBufA = FloatArray(VISUALIZER_BAR_COUNT)
     private val outputBufB = FloatArray(VISUALIZER_BAR_COUNT)
+    private val bandBin0 = IntArray(VISUALIZER_BAR_COUNT)
+    private val bandBin1 = IntArray(VISUALIZER_BAR_COUNT)
+    private val bandTrebleLift = FloatArray(VISUALIZER_BAR_COUNT) { b ->
+        1.0f + (b.toFloat() / VISUALIZER_BAR_COUNT) * 0.72f
+    }
+    private var cachedBandSampleRate: Int = -1
     private var useBufA: Boolean = true
     private var runningPeak: Float = 0.25f
     private var lastEmitElapsedMs: Long = 0L
@@ -275,32 +280,42 @@ class EqualiserProcessor : BaseAudioProcessor() {
         // In-place Radix-2 Cooley-Tukey FFT (512 points)
         fftRadix2(fftReal, fftImag)
 
-        // Map bins logarithmically across 40 perceptual frequency bands (55 Hz -> 14 kHz)
+        // Precompute logarithmic FFT bin edges once per sample rate (zero exp() calls per frame on audio thread)
         val half = FFT_SIZE / 2
-        val sr = currentSampleRate.toFloat().coerceAtLeast(8000f)
-        val minFreq = 55f
-        val maxFreq = (sr * 0.42f).coerceAtMost(14_000f)
-        val logRatio = ln(maxFreq / minFreq)
+        val srInt = currentSampleRate.coerceAtLeast(8000)
+        if (cachedBandSampleRate != srInt) {
+            cachedBandSampleRate = srInt
+            val sr = srInt.toFloat()
+            val minFreq = 55f
+            val maxFreq = (sr * 0.42f).coerceAtMost(14_000f)
+            val logRatio = ln(maxFreq / minFreq)
+            for (b in 0 until VISUALIZER_BAR_COUNT) {
+                val f0 = minFreq * kotlin.math.exp((b.toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
+                val f1 = minFreq * kotlin.math.exp(((b + 1).toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
+                val b0 = ((f0 * FFT_SIZE) / sr).toInt().coerceIn(1, half - 1)
+                bandBin0[b] = b0
+                bandBin1[b] = ((f1 * FFT_SIZE) / sr).toInt().coerceIn(b0, half - 1)
+            }
+        }
 
+        val invScale = 1f / (FFT_SIZE * 0.25f)
         var frameMax = 0.001f
         for (b in 0 until VISUALIZER_BAR_COUNT) {
-            val f0 = minFreq * kotlin.math.exp((b.toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
-            val f1 = minFreq * kotlin.math.exp(((b + 1).toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
-            val bin0 = ((f0 * FFT_SIZE) / sr).toInt().coerceIn(1, half - 1)
-            val bin1 = ((f1 * FFT_SIZE) / sr).toInt().coerceIn(bin0, half - 1)
+            val bin0 = bandBin0[b]
+            val bin1 = bandBin1[b]
 
             var peakMag = 0f
             var sumMag = 0f
             val count = (bin1 - bin0 + 1).coerceAtLeast(1)
             for (k in bin0..bin1) {
-                val mag = hypot(fftReal[k].toDouble(), fftImag[k].toDouble()).toFloat() / (FFT_SIZE * 0.25f)
+                val re = fftReal[k]
+                val im = fftImag[k]
+                val mag = sqrt(re * re + im * im) * invScale
                 sumMag += mag
                 if (mag > peakMag) peakMag = mag
             }
             val bandEnergy = peakMag * 0.65f + (sumMag / count) * 0.35f
-            // Gentle psychoacoustic tilt so vocals and highs stay lively alongside bass
-            val trebleLift = 1.0f + (b.toFloat() / VISUALIZER_BAR_COUNT) * 0.72f
-            val weighted = bandEnergy * trebleLift
+            val weighted = bandEnergy * bandTrebleLift[b]
             rawBands[b] = weighted
             if (weighted > frameMax) frameMax = weighted
         }

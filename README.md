@@ -1,6 +1,6 @@
 # Alya Beat (AKARI)
 
-A sound-first Android & Windows desktop music player (`com.rahul.auris`, Android **v4.2.8** / Desktop **v1.1.0**) built by **Rahul Debnath • @eclipse-lab-dev** with Kotlin, Jetpack Compose, Media3, Room, and Electron.
+A sound-first Android & Windows desktop music player (`com.rahul.auris`, Android **v4.2.9** / Desktop **v1.1.0**) built by **Rahul Debnath • @eclipse-lab-dev** with Kotlin, Jetpack Compose, Media3, Room, and Electron.
 
 ## Build APK with GitHub Actions
 
@@ -8,7 +8,7 @@ This repository is pre-configured with `.github/workflows/build-apk.yml` to run 
 
 ### Quick Start
 1. Push changes to `main` (or trigger **Actions → Build AKARI APK → Run workflow**).
-2. Download the signed release APKs from **Releases** (`AKARI-v4.2.8.apk` and `AKARI-latest.apk`).
+2. Download the signed release APKs from **Releases** (`AKARI-v4.2.9.apk` and `AKARI-latest.apk`).
 
 ### Permanent Release Signing Key (Recommended)
 To guarantee seamless in-place updates even if GitHub Actions cache expires, configure these secrets under **Settings → Secrets and variables → Actions**:
