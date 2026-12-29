@@ -3,6 +3,7 @@
 const {
   app,
   BrowserWindow,
+  globalShortcut,
   ipcMain,
   protocol,
   dialog,
@@ -86,6 +87,7 @@ let persistedState = {
     autoSkipOnError: true,
     gaplessPlayback: true,
     volume: 0.9,
+    playbackRate: 1,
     theme: 'midnight-rose',
     preferredBitrate: '160',
     audioCacheEnabled: true,
@@ -330,12 +332,24 @@ function buildArtworkUrl(hash) {
 }
 
 function isPathAllowedForLocal(filePath) {
-  const norm = normalizeFsPath(filePath);
+  let resolvedPath = filePath;
+  try {
+    resolvedPath = fs.realpathSync(filePath);
+  } catch {
+    // Keep original path if file does not exist yet
+  }
+  const norm = normalizeFsPath(resolvedPath);
   if (allowedLocalFiles.has(norm)) return true;
   for (const root of allowedLocalRoots) {
-    if (norm === root) return true;
-    const sep = root.endsWith(path.sep) ? '' : path.sep;
-    if (norm.startsWith(root + sep)) return true;
+    let resolvedRoot = root;
+    try {
+      resolvedRoot = normalizeFsPath(fs.realpathSync(root));
+    } catch {
+      // ignore missing root
+    }
+    if (norm === resolvedRoot) return true;
+    const sep = resolvedRoot.endsWith(path.sep) ? '' : path.sep;
+    if (norm.startsWith(resolvedRoot + sep)) return true;
   }
   return false;
 }
@@ -1172,6 +1186,20 @@ if (!gotLock) {
 
     createWindow();
 
+    // Global OS media keys so playback works even when minimized or unfocused
+    const sendMediaCmd = (cmd) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('media:command', cmd);
+      }
+    };
+    try {
+      globalShortcut.register('MediaPlayPause', () => sendMediaCmd('play-pause'));
+      globalShortcut.register('MediaNextTrack', () => sendMediaCmd('next'));
+      globalShortcut.register('MediaPreviousTrack', () => sendMediaCmd('prev'));
+    } catch {
+      // Ignore if OS denies global shortcut registration
+    }
+
     // Trigger non-blocking background diff scan shortly after window appears
     setTimeout(() => {
       if (persistedState.folders.length > 0) {
@@ -1186,9 +1214,28 @@ if (!gotLock) {
   });
 
   app.on('before-quit', () => {
+    if (saveCacheTimer) {
+      clearTimeout(saveCacheTimer);
+      saveCacheTimer = null;
+      try {
+        if (CACHE_INDEX_PATH) {
+          fs.writeFileSync(CACHE_INDEX_PATH, JSON.stringify(cacheIndex), 'utf8');
+        }
+      } catch {
+        // ignore write failure on shutdown
+      }
+    }
     for (const item of activePrefetches.values()) item.abort();
     activePrefetches.clear();
     setPowerPlaybackActive(false);
+  });
+
+  app.on('will-quit', () => {
+    try {
+      globalShortcut.unregisterAll();
+    } catch {
+      // ignore
+    }
   });
 
   app.on('activate', () => {

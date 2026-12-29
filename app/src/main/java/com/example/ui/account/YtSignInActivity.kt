@@ -146,10 +146,11 @@ class YtSignInActivity : ComponentActivity() {
         }
 
         setContent {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = AurisColors.Void,
-            ) {
+            com.example.ui.theme.AurisTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = AurisColors.Void,
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -260,6 +261,7 @@ class YtSignInActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
                 }
             }
         }

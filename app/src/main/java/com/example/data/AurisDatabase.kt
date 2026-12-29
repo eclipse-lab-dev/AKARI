@@ -387,7 +387,7 @@ abstract class AurisDatabase : RoomDatabase() {
                     "auris_library.db",
                 )
                     .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration(true)
+                    // Do NOT enable destructive fallback: user playlists, likes, and history must never be wiped.
                     .build()
                     .also { instance = it }
             }

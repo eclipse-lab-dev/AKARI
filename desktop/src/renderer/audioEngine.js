@@ -40,6 +40,7 @@ export class DualDeckAudioEngine {
       autoSkipOnError: true,
       gaplessPlayback: true,
       volume: 0.9,
+      playbackRate: 1,
       ...(options.settings || {}),
     };
 
@@ -274,8 +275,20 @@ export class DualDeckAudioEngine {
     return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.9));
   }
 
+  _clampPlaybackRate(r) {
+    return Math.max(0.5, Math.min(2.0, Number.isFinite(r) ? r : 1.0));
+  }
+
   updateSettings(patch) {
     this.settings = { ...this.settings, ...patch };
+    const rate = this._clampPlaybackRate(this.settings.playbackRate);
+    this.settings.playbackRate = rate;
+    for (const d of this.decks) {
+      try {
+        d.el.preservesPitch = true;
+        d.el.playbackRate = rate;
+      } catch {}
+    }
     if (this.masterGain && this.ctx) {
       const target = this.muted ? 0 : this._clampVolume(this.settings.volume);
       const now = this.ctx.currentTime;
@@ -286,6 +299,12 @@ export class DualDeckAudioEngine {
       this._clearStandby();
     }
     this._emitState();
+  }
+
+  setPlaybackRate(rate) {
+    const clamped = this._clampPlaybackRate(Number(rate));
+    this.updateSettings({ playbackRate: clamped });
+    return clamped;
   }
 
   setVolume(val) {
@@ -902,7 +921,11 @@ export class DualDeckAudioEngine {
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     if (dur > 0 && Number.isFinite(pos) && pos <= dur) {
       try {
-        navigator.mediaSession.setPositionState({ duration: dur, position: pos, playbackRate: 1 });
+        navigator.mediaSession.setPositionState({
+          duration: dur,
+          position: pos,
+          playbackRate: this._clampPlaybackRate(this.settings.playbackRate),
+        });
       } catch {}
     }
   }

@@ -84,6 +84,10 @@ class EqualiserProcessor : BaseAudioProcessor() {
     private val fftReal = FloatArray(FFT_SIZE)
     private val fftImag = FloatArray(FFT_SIZE)
     private val smoothedBars = FloatArray(VISUALIZER_BAR_COUNT)
+    private val rawBands = FloatArray(VISUALIZER_BAR_COUNT)
+    private val outputBufA = FloatArray(VISUALIZER_BAR_COUNT)
+    private val outputBufB = FloatArray(VISUALIZER_BAR_COUNT)
+    private var useBufA: Boolean = true
     private var runningPeak: Float = 0.25f
     private var lastEmitElapsedMs: Long = 0L
 
@@ -279,7 +283,6 @@ class EqualiserProcessor : BaseAudioProcessor() {
         val logRatio = ln(maxFreq / minFreq)
 
         var frameMax = 0.001f
-        val rawBands = FloatArray(VISUALIZER_BAR_COUNT)
         for (b in 0 until VISUALIZER_BAR_COUNT) {
             val f0 = minFreq * kotlin.math.exp((b.toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
             val f1 = minFreq * kotlin.math.exp(((b + 1).toFloat() / VISUALIZER_BAR_COUNT) * logRatio)
@@ -310,7 +313,8 @@ class EqualiserProcessor : BaseAudioProcessor() {
         }
 
         val beatBoost = (rms * 1.45f).coerceIn(0f, 0.32f)
-        val output = FloatArray(VISUALIZER_BAR_COUNT)
+        val output = if (useBufA) outputBufA else outputBufB
+        useBufA = !useBufA
         for (i in 0 until VISUALIZER_BAR_COUNT) {
             val normalized = (rawBands[i] / runningPeak).coerceIn(0f, 1.35f)
             // Perceptual power curve + beat energy + organic soundwave edge envelope

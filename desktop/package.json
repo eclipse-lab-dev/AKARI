@@ -1,8 +1,8 @@
 {
   "name": "alya-beat-desktop",
   "productName": "Alya Beat",
-  "version": "1.0.0",
-  "description": "Alya Beat Windows Desktop — 0-second dual-deck crossfade music player with smart LRU disk caching, anti-stall watchdog, and virtualized library.",
+  "version": "1.1.0",
+  "description": "Alya Beat Windows Desktop — 0-second dual-deck crossfade music player with smart LRU disk caching, anti-stall watchdog, virtualized library, playback speed, sleep timer, and global media keys.",
   "main": "src/main/main.js",
   "author": "Rahul Debnath",
   "license": "MIT",
@@ -22,7 +22,7 @@
   "build": {
     "appId": "com.rahul.auris.desktop",
     "productName": "Alya Beat",
-    "buildVersion": "1",
+    "buildVersion": "2",
     "asar": true,
     "directories": {
       "output": "dist",

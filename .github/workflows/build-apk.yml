@@ -6,12 +6,22 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - "desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+      - "public/**"
+      - "README.md"
     tags:
       - "v*"
   pull_request:
     branches:
       - main
       - master
+    paths-ignore:
+      - "desktop/**"
+      - ".github/workflows/build-windows-exe.yml"
+      - "public/**"
+      - "README.md"
   workflow_dispatch:
   schedule:
     - cron: "0 4 */5 * *"
@@ -90,6 +100,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -126,7 +137,12 @@ jobs:
             echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
           else
-            echo "Bootstrapping permanent AKARI signing keystore (automatically cached for all future updates)."
+            EXISTING_RELEASES=$(gh release list --limit 1 --json tagName --jq 'length' 2>/dev/null || echo "0")
+            if [ "${EXISTING_RELEASES:-0}" -gt 0 ]; then
+              echo "::error::Existing GitHub Releases found, but no signing keystore was recovered from Secrets or Actions cache! Refusing to silently generate a new signing key because that would break in-place APK updates. Configure KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD repository secrets." >&2
+              exit 1
+            fi
+            echo "Bootstrapping permanent AKARI signing keystore (first release only)."
             mkdir -p .akari-keystore
             keytool -genkeypair \
               -keystore .akari-keystore/upload-key.jks \
@@ -144,6 +160,24 @@ jobs:
           fi
 
           test -s my-upload-key.jks
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build signed R8 release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace

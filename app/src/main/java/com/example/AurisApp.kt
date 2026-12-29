@@ -145,8 +145,9 @@ class AurisApp : Application() {
         spotifyBridge = com.example.sources.SpotifyBridge(httpClient, ytMusicClient, saavnClient)
         multiSourceClient = MultiSourceClient(httpClient, ytStreamResolver = ytStreamResolver, saavnClient = saavnClient)
         remoteConfigClient = RemoteConfigClient(httpClient)
+        EclipseRemoteManager.attachHttpClient(httpClient)
         lyricsRepository = LyricsRepository(this, httpClient, ytMusicClient)
-        sponsorBlockClient = SponsorBlockClient()
+        sponsorBlockClient = SponsorBlockClient(httpClient)
         smartRadioEngine = SmartRadioEngine(ytMusicClient, saavnClient)
         offlineDownloadManager = OfflineDownloadManager(
             context = this,

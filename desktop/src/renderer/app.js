@@ -27,6 +27,7 @@ const state = {
     autoSkipOnError: true,
     gaplessPlayback: true,
     volume: 0.9,
+    playbackRate: 1,
     theme: 'midnight-rose',
     preferredBitrate: '160',
     audioCacheEnabled: true,
@@ -35,6 +36,7 @@ const state = {
   currentTimeSec: 0,
   currentTrack: null,
   isPlaying: false,
+  sleepTimerEndAt: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -752,6 +754,52 @@ function bindEvents() {
     }
   });
 
+  let sleepTimerInterval = null;
+  function updateSleepTimerUi() {
+    const label = $('sleep-timer-status');
+    if (!label) return;
+    if (!state.sleepTimerEndAt) {
+      label.textContent = 'Sleep timer is off.';
+      return;
+    }
+    const remMs = state.sleepTimerEndAt - Date.now();
+    if (remMs <= 0) {
+      state.sleepTimerEndAt = 0;
+      clearInterval(sleepTimerInterval);
+      sleepTimerInterval = null;
+      $('setting-sleep-timer').value = '0';
+      label.textContent = 'Sleep timer finished — paused playback.';
+      engine.pause();
+      showToast('Sleep timer paused playback');
+      return;
+    }
+    const remSec = Math.ceil(remMs / 1000);
+    const mins = Math.floor(remSec / 60);
+    const secs = remSec % 60;
+    label.textContent = `Pausing in ${mins}:${String(secs).padStart(2, '0')}`;
+  }
+
+  $('setting-speed').addEventListener('input', (e) => {
+    const rate = engine.setPlaybackRate(Number(e.target.value));
+    $('speed-val').textContent = `${rate.toFixed(2)}×`;
+    saveSettingsPatch({ playbackRate: rate });
+  });
+  $('setting-sleep-timer').addEventListener('change', (e) => {
+    const minutes = Number(e.target.value) || 0;
+    clearInterval(sleepTimerInterval);
+    sleepTimerInterval = null;
+    if (minutes <= 0) {
+      state.sleepTimerEndAt = 0;
+      updateSleepTimerUi();
+      showToast('Sleep timer turned off');
+      return;
+    }
+    state.sleepTimerEndAt = Date.now() + minutes * 60_000;
+    updateSleepTimerUi();
+    sleepTimerInterval = setInterval(updateSleepTimerUi, 1000);
+    showToast(`Sleep timer set for ${minutes} min`);
+  });
+
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
     const tag = (e.target?.tagName || '').toLowerCase();
@@ -762,6 +810,11 @@ function bindEvents() {
       $('global-search').select();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      if (state.currentTrack) toggleLike(state.currentTrack);
+      return;
+    }
     if (isInput) return;
     if (e.code === 'Space') {
       e.preventDefault();
@@ -770,6 +823,20 @@ function bindEvents() {
       playNext();
     } else if (e.key === 'ArrowLeft' && e.ctrlKey) {
       playPrev();
+    } else if (e.key === 'ArrowUp' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      const v = Math.min(1, Number((state.settings.volume + 0.05).toFixed(2)));
+      engine.setVolume(v);
+      $('volume-slider').value = String(v);
+      saveSettingsPatch({ volume: v });
+      showToast(`Volume: ${Math.round(v * 100)}%`);
+    } else if (e.key === 'ArrowDown' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      const v = Math.max(0, Number((state.settings.volume - 0.05).toFixed(2)));
+      engine.setVolume(v);
+      $('volume-slider').value = String(v);
+      saveSettingsPatch({ volume: v });
+      showToast(`Volume: ${Math.round(v * 100)}%`);
     } else if (e.key === 'ArrowRight') {
       engine.seek(state.currentTimeSec + 5);
     } else if (e.key === 'ArrowLeft') {
@@ -779,6 +846,15 @@ function bindEvents() {
       $('btn-mute').textContent = muted ? '🔇' : '🔊';
     }
   });
+
+  // Global OS media keys from Electron main process
+  if (typeof window.alya.onMediaCommand === 'function') {
+    window.alya.onMediaCommand((cmd) => {
+      if (cmd === 'play-pause') engine.togglePlayPause();
+      else if (cmd === 'next') playNext();
+      else if (cmd === 'prev') playPrev();
+    });
+  }
 
   // Windows Media Session / keyboard media keys
   if ('mediaSession' in navigator) {
@@ -808,7 +884,7 @@ async function init() {
 
   // 0ms startup: load cached local library + persisted state in parallel
   const [version, savedState, cachedLib] = await Promise.all([
-    window.alya.getVersion().catch(() => '1.0.0'),
+    window.alya.getVersion().catch(() => '1.1.0'),
     window.alya.getState().catch(() => ({})),
     window.alya.library.getCached().catch(() => ({ tracks: [], folders: [] })),
   ]);
@@ -831,6 +907,9 @@ async function init() {
   $('setting-cache-enabled').checked = Boolean(state.settings.audioCacheEnabled);
   $('setting-bitrate').value = String(state.settings.preferredBitrate || '160');
   $('volume-slider').value = String(state.settings.volume ?? 0.9);
+  const initRate = Number(state.settings.playbackRate) || 1;
+  $('setting-speed').value = String(initRate);
+  $('speed-val').textContent = `${initRate.toFixed(2)}×`;
   $('btn-repeat').classList.toggle('is-active', state.repeat !== 'off');
 
   renderFolders();

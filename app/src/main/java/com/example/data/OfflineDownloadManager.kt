@@ -275,7 +275,13 @@ class OfflineDownloadManager(
                 if (location.isNullOrBlank()) {
                     throw IllegalStateException("Redirect missing location")
                 }
-                currentUrl = URL(URL(currentUrl), location).toString()
+                val resolved = URL(URL(currentUrl), location).toString()
+                if (startUrl.startsWith("https://", ignoreCase = true) &&
+                    !resolved.startsWith("https://", ignoreCase = true)
+                ) {
+                    throw SecurityException("Blocked insecure redirect during audio download.")
+                }
+                currentUrl = resolved
                 redirects++
             } else {
                 return conn to code

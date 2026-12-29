@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,9 +73,10 @@ fun MaintenanceGate(
     val remoteConfig by EclipseRemoteManager.config.collectAsState()
 
     if (remoteConfig.maintenanceMode) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(com.example.ui.theme.AurisColors.BackgroundBrush)
         ) {
             Column(
                 modifier = Modifier
@@ -123,6 +126,108 @@ fun MaintenanceGate(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Check Again")
+                }
+            }
+        }
+    } else {
+        content()
+    }
+}
+
+@Composable
+fun ForceUpdateGate(
+    content: @Composable () -> Unit
+) {
+    val remoteConfig by EclipseRemoteManager.config.collectAsState()
+    val updateState by com.example.update.InAppUpdater.state.collectAsState()
+    val context = LocalContext.current
+
+    if (remoteConfig.requiresForceUpdate(com.example.BuildConfig.VERSION_CODE)) {
+        val isBusy = updateState.phase == com.example.update.UpdateDownloadPhase.CHECKING ||
+            updateState.phase == com.example.update.UpdateDownloadPhase.DOWNLOADING ||
+            updateState.phase == com.example.update.UpdateDownloadPhase.VERIFYING
+        val buttonLabel = when (updateState.phase) {
+            com.example.update.UpdateDownloadPhase.CHECKING -> "Checking…"
+            com.example.update.UpdateDownloadPhase.DOWNLOADING ->
+                "Downloading ${(updateState.progressFraction * 100).toInt()}%"
+            com.example.update.UpdateDownloadPhase.VERIFYING -> "Verifying…"
+            com.example.update.UpdateDownloadPhase.READY_TO_INSTALL -> "Install Now"
+            else -> "Update Now"
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(com.example.ui.theme.AurisColors.BackgroundBrush)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(64.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = "Update required",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = "Update Required",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = updateState.errorMessage
+                        ?: updateState.statusMessage
+                        ?: remoteConfig.forceUpdateMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(
+                    enabled = !isBusy,
+                    onClick = {
+                        if (updateState.availableUpdate != null) {
+                            com.example.update.InAppUpdater.startDownloadAndInstall(context)
+                        } else {
+                            com.example.update.InAppUpdater.checkForUpdates(context, force = true, manual = true)
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(buttonLabel)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            val releaseUrl = "https://github.com/${com.example.BuildConfig.GITHUB_REPO}/releases/latest"
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl)))
+                        }
+                    }
+                ) {
+                    Text("Open Releases Page")
                 }
             }
         }
@@ -389,7 +494,16 @@ private fun SandboxedLabWebView(
                     domStorageEnabled = true
                     allowFileAccess = false
                     allowContentAccess = false
+                    @Suppress("DEPRECATION")
+                    allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    allowUniversalAccessFromFileURLs = false
                     setGeolocationEnabled(false)
+                    setSupportMultipleWindows(false)
+                    javaScriptCanOpenWindowsAutomatically = false
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        safeBrowsingEnabled = true
+                    }
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     builtInZoomControls = false
                     displayZoomControls = false
@@ -402,6 +516,14 @@ private fun SandboxedLabWebView(
                         val scheme = request?.url?.scheme?.lowercase().orEmpty()
                         // Block non-HTTPS navigation inside sandboxed Labs WebView
                         return scheme != "https"
+                    }
+
+                    override fun onReceivedSslError(
+                        view: WebView?,
+                        handler: android.webkit.SslErrorHandler?,
+                        error: android.net.http.SslError?
+                    ) {
+                        handler?.cancel()
                     }
                 }
                 loadModuleContent(this, module)

@@ -20,7 +20,7 @@
         <div class="titlebar-brand">
           <span class="brand-dot" aria-hidden="true"></span>
           <span class="brand-name">Alya Beat</span>
-          <span class="brand-version" id="app-version">v1.0.0</span>
+          <span class="brand-version" id="app-version">v1.1.0</span>
         </div>
         <div class="titlebar-search">
           <input
@@ -182,6 +182,27 @@
                   <button class="theme-btn" data-theme-choice="obsidian-cyan" type="button">Obsidian Cyan</button>
                   <button class="theme-btn" data-theme-choice="violet-velvet" type="button">Violet Velvet</button>
                 </div>
+              </div>
+
+              <div class="settings-card">
+                <h2>Speed &amp; Sleep Timer</h2>
+                <label class="setting-row">
+                  <span>Playback speed (pitch-locked)</span>
+                  <span class="setting-val" id="speed-val">1.00×</span>
+                </label>
+                <input id="setting-speed" type="range" min="0.5" max="2" step="0.05" value="1" />
+                <label class="setting-row">
+                  <span>Sleep timer</span>
+                  <select id="setting-sleep-timer" class="select-input">
+                    <option value="0" selected>Off</option>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
+                  </select>
+                </label>
+                <p id="sleep-timer-status" class="muted">Sleep timer is off.</p>
+                <p class="muted" style="font-size:11.5px;margin-top:6px;">Shortcuts: Space (Play/Pause) · Ctrl+K (Search) · Ctrl+L (Like) · Ctrl+↑/↓ (Volume) · M (Mute)</p>
               </div>
             </div>
           </section>

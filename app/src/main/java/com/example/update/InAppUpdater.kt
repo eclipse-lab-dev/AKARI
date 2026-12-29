@@ -609,6 +609,9 @@ object InAppUpdater {
                     throw IllegalStateException("Redirect location missing (HTTP $code)")
                 }
                 currentUrl = URL(URL(currentUrl), location).toString()
+                if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                    throw SecurityException("Blocked insecure redirect protocol for update request.")
+                }
                 redirects++
                 continue
             }

@@ -88,7 +88,7 @@ class RemoteConfigClient(private val http: OkHttpClient) {
                 }
                 configPayload = RemoteConfigPayload(
                     latestVersion = json.optString("latestVersion", BuildConfig.VERSION_NAME).trim().ifBlank { BuildConfig.VERSION_NAME },
-                    latestVersionCode = json.optInt("latestVersionCode", BuildConfig.VERSION_CODE),
+                    latestVersionCode = json.optInt("latestVersionCode", json.optInt("versionCode", BuildConfig.VERSION_CODE)),
                     releaseNotes = parsedNotes,
                     downloadUrl = rawDownload.ifBlank { permanentApkUrl },
                     noticeTitle = json.optString("noticeTitle", "").trim(),
@@ -135,6 +135,7 @@ class RemoteConfigClient(private val http: OkHttpClient) {
                     configPayload = if (releaseIsNewer) {
                         base.copy(
                             latestVersion = tag,
+                            latestVersionCode = maxOf(base.latestVersionCode, BuildConfig.VERSION_CODE + 1),
                             releaseNotes = body.ifBlank { base.releaseNotes },
                             downloadUrl = bestUrl,
                         )

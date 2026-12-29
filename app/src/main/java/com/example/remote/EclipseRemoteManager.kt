@@ -41,11 +41,18 @@ object EclipseRemoteManager {
     @Volatile
     private var prefs: SharedPreferences? = null
 
+    @Volatile
+    private var sharedHttpClient: okhttp3.OkHttpClient? = null
+
     private val _config = MutableStateFlow(EclipseRemoteConfig())
     val config: StateFlow<EclipseRemoteConfig> = _config.asStateFlow()
 
     private val _dismissedBannerId = MutableStateFlow("")
     val dismissedBannerId: StateFlow<String> = _dismissedBannerId.asStateFlow()
+
+    fun attachHttpClient(client: okhttp3.OkHttpClient) {
+        sharedHttpClient = client
+    }
 
     fun init(context: Context) {
         if (!isInitialized.compareAndSet(false, true)) return
@@ -127,6 +134,19 @@ object EclipseRemoteManager {
     }
 
     private fun httpGet(urlString: String, headers: Map<String, String>): String? {
+        val client = sharedHttpClient
+        if (client != null) {
+            return try {
+                val reqBuilder = okhttp3.Request.Builder().url(urlString).get()
+                headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body?.string() else null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(urlString).openConnection() as HttpURLConnection).apply {

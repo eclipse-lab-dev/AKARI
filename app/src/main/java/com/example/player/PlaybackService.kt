@@ -26,7 +26,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -41,6 +41,7 @@ import androidx.media3.session.MediaSessionService
 import com.example.AurisApp
 import com.example.MainActivity
 import com.example.R
+import com.google.common.util.concurrent.ListeningExecutorService
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ class PlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var releaseLocksJob: Job? = null
     private var artworkFetchJob: Job? = null
+    private var bitmapExecutor: ListeningExecutorService? = null
     private var lastSyncedTrackKey: String? = null
     private var lastSyncedPlaying: Boolean? = null
     private var lastSyncedBuffering: Boolean? = null
@@ -183,11 +185,8 @@ class PlaybackService : MediaSessionService() {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        val httpDataSourceFactory = OkHttpDataSource.Factory(app.httpClient)
             .setUserAgent(MEDIA3_USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(18_000)
             .setDefaultRequestProperties(mapOf("Connection" to "keep-alive"))
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val playbackDataSourceFactory = if (app.isAudioCacheEnabled()) {
@@ -231,8 +230,9 @@ class PlaybackService : MediaSessionService() {
         sessionPlayer = forwarding
 
         // Fast OkHttp-backed cached BitmapLoader so HyperOS Hyper Island & lock screen ALWAYS show crisp artwork
-        val bitmapExecutor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2))
-        val bitmapLoader = CacheBitmapLoader(DataSourceBitmapLoader(bitmapExecutor, dataSourceFactory))
+        val executor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2))
+        bitmapExecutor = executor
+        val bitmapLoader = CacheBitmapLoader(DataSourceBitmapLoader(executor, dataSourceFactory))
 
         mediaSession = MediaSession.Builder(this, forwarding)
             .setSessionActivity(sessionPendingIntent)
@@ -452,6 +452,8 @@ class PlaybackService : MediaSessionService() {
         sessionPlayer = null
         player?.release()
         player = null
+        runCatching { bitmapExecutor?.shutdownNow() }
+        bitmapExecutor = null
         super.onDestroy()
     }
 

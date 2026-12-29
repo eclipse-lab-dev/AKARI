@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.remote.EclipseRemoteManager
+import com.example.remote.ForceUpdateGate
 import com.example.remote.MaintenanceGate
 import com.example.ui.AurisShell
 import com.example.ui.AurisViewModel
@@ -106,7 +107,9 @@ class MainActivity : ComponentActivity() {
                         .background(com.example.ui.theme.AurisColors.BackgroundBrush),
                 ) {
                     MaintenanceGate {
-                        AurisShell(vm = vm)
+                        ForceUpdateGate {
+                            AurisShell(vm = vm)
+                        }
                     }
                     if (showSplash) {
                         key(splashTrigger) {

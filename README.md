@@ -1,25 +1,25 @@
-# Auris
+# Alya Beat (AKARI)
 
-A luxury, sound-first Android music player (`com.rahul.auris`, v1.0.0) created by **Rahul Debnath**, built with Kotlin, Jetpack Compose, Media3, and Room.
+A sound-first Android & Windows desktop music player (`com.rahul.auris`, Android **v4.2.8** / Desktop **v1.1.0**) built by **Rahul Debnath • @eclipse-lab-dev** with Kotlin, Jetpack Compose, Media3, Room, and Electron.
 
 ## Build APK with GitHub Actions
 
-This repository is pre-configured with `.github/workflows/build-apk.yml` to build installable **Debug** and **Release** APKs automatically on GitHub.
+This repository is pre-configured with `.github/workflows/build-apk.yml` to run unit tests and build signed R8 **Release** APKs (`AKARI-v<version>.apk` and `AKARI-latest.apk`) automatically on GitHub Releases.
 
-### Quick Start (Zero Configuration)
-1. Push this project to your GitHub repository.
-2. Open the **Actions** tab on GitHub — the **Build Auris APK** workflow starts automatically (or click **Run workflow** manually).
-3. Once finished, open the workflow run and download **Auris-1.0.0-APKs** under **Artifacts** (`Auris-1.0.0-release.apk` and `Auris-1.0.0-debug.apk`).
+### Quick Start
+1. Push changes to `main` (or trigger **Actions → Build AKARI APK → Run workflow**).
+2. Download the signed release APKs from **Releases** (`AKARI-v4.2.8.apk` and `AKARI-latest.apk`).
 
-### Publishing a GitHub Release
-- Push a version tag such as `v1.0.0`, **or**
-- Click **Actions → Build Auris APK → Run workflow** and enable **Publish APK as a GitHub Release**.
+### Permanent Release Signing Key (Recommended)
+To guarantee seamless in-place updates even if GitHub Actions cache expires, configure these secrets under **Settings → Secrets and variables → Actions**:
+- `KEYSTORE_BASE64` (`base64 -w 0 my-upload-key.jks`)
+- `STORE_PASSWORD`
+- `KEY_PASSWORD`
 
-### Optional: Permanent Release Signing Key
-By default, GitHub Actions signs the release APK with a generated key so builds succeed immediately. To sign with your own permanent keystore (recommended for future in-place updates):
-1. Encode your `.jks` file (`alias = upload`) to base64:
-   `base64 -w 0 my-upload-key.jks`
-2. In your GitHub repo, open **Settings → Secrets and variables → Actions** and add:
-   - `KEYSTORE_BASE64`
-   - `STORE_PASSWORD`
-   - `KEY_PASSWORD`
+The workflow refuses to silently generate a replacement keystore once GitHub Releases already exist.
+
+## Windows Desktop Client (`desktop/`)
+
+- Run `npm --prefix desktop run check` for syntax validation.
+- GitHub Actions workflow `.github/workflows/build-windows-exe.yml` builds NSIS Setup & Portable EXEs on `windows-latest`.
+- Includes dual-deck crossfade, 500 MB LRU disk cache, virtualized track list, pitch-locked playback speed (`0.5×–2.0×`), sleep timer, and global OS media keys.

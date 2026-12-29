@@ -8,15 +8,25 @@ function readRemoteMetadata() {
   try {
     const raw = fs.readFileSync(path.join(ROOT, "remote.json"), "utf8");
     const parsed = JSON.parse(raw);
-    const notes = Array.isArray(parsed.releaseNotes)
-      ? parsed.releaseNotes.map((x) => String(x))
-      : String(parsed.releaseNotes || "")
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean);
+    let notes = [];
+    if (Array.isArray(parsed.releaseNotes)) {
+      notes = parsed.releaseNotes.map((x) => String(x));
+    } else {
+      const rawNotes = String(parsed.releaseNotes || "").trim();
+      if (rawNotes.startsWith("[") && rawNotes.endsWith("]")) {
+        try {
+          const arr = JSON.parse(rawNotes);
+          notes = Array.isArray(arr) ? arr.map((x) => String(x)) : [rawNotes];
+        } catch {
+          notes = rawNotes.split("\n").map((s) => s.trim()).filter(Boolean);
+        }
+      } else {
+        notes = rawNotes.split("\n").map((s) => s.trim()).filter(Boolean);
+      }
+    }
     return {
-      version: String(parsed.latestVersion || "3.1.3"),
-      versionCode: Number(parsed.latestVersionCode || 3810012),
+      version: String(parsed.latestVersion || "4.2.8"),
+      versionCode: Number(parsed.latestVersionCode || 3810039),
       notes,
       apkUrl: String(
         parsed.apkUrl ||
@@ -26,8 +36,8 @@ function readRemoteMetadata() {
     };
   } catch {
     return {
-      version: "3.1.3",
-      versionCode: 3810012,
+      version: "4.2.8",
+      versionCode: 3810039,
       notes: [],
       apkUrl: "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
     };
@@ -74,7 +84,7 @@ const server = http.createServer((req, res) => {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AKARI Android v${escapeHtml(meta.version)}</title>
+    <title>Alya Beat (AKARI) v${escapeHtml(meta.version)}</title>
     <style>
       :root {
         color-scheme: dark;
@@ -89,17 +99,23 @@ const server = http.createServer((req, res) => {
         align-items: center;
         justify-content: center;
         padding: 24px;
-        background: #0B0F17;
+        background:
+          radial-gradient(60% 50% at 18% 15%, rgba(168, 85, 247, 0.28), transparent 65%),
+          radial-gradient(55% 45% at 85% 22%, rgba(56, 189, 248, 0.24), transparent 65%),
+          radial-gradient(60% 55% at 50% 90%, rgba(236, 72, 153, 0.22), transparent 65%),
+          linear-gradient(180deg, #0d1326 0%, #0b0e1e 50%, #110b1f 100%);
         color: #F1F5F9;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
       }
       .card {
         width: 100%;
         max-width: 520px;
-        background: #131A26;
-        border: 1px solid #223047;
-        border-radius: 20px;
+        background: rgba(20, 24, 46, 0.72);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(186, 230, 253, 0.22);
+        border-radius: 22px;
         padding: 28px;
+        box-shadow: 0 24px 60px rgba(4, 6, 18, 0.55);
       }
       .kicker {
         font-size: 11px;

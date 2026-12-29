@@ -26,6 +26,9 @@ data class DynamicLabModule(
 data class EclipseRemoteConfig(
     val maintenanceMode: Boolean = false,
     val maintenanceMessage: String = "Alya Beat is currently undergoing scheduled maintenance. Please check back shortly.",
+    val forceUpdate: Boolean = false,
+    val minVersionCode: Int = 0,
+    val forceUpdateMessage: String = "A required update is available. Please update Alya Beat to continue.",
     val banner: RemoteBanner? = null,
     val featureFlags: Map<String, Boolean> = emptyMap(),
     val remoteVars: Map<String, String> = emptyMap(),
@@ -34,6 +37,9 @@ data class EclipseRemoteConfig(
 ) {
     val enabledModules: List<DynamicLabModule>
         get() = dynamicModules.filter { it.enabled }
+
+    fun requiresForceUpdate(currentVersionCode: Int): Boolean =
+        if (minVersionCode > 0) currentVersionCode < minVersionCode else forceUpdate
 
     fun isFeatureEnabled(key: String, default: Boolean = false): Boolean =
         featureFlags[key] ?: default
@@ -44,6 +50,8 @@ data class EclipseRemoteConfig(
     companion object {
         private const val DEFAULT_MAINTENANCE_MSG =
             "Alya Beat is currently undergoing scheduled maintenance. Please check back shortly."
+        private const val DEFAULT_FORCE_UPDATE_MSG =
+            "A required update is available. Please update Alya Beat to continue."
 
         fun parseAppConfig(rawJson: String, appId: String, timestampMs: Long = System.currentTimeMillis()): EclipseRemoteConfig? {
             if (rawJson.isBlank()) return null
@@ -57,14 +65,31 @@ data class EclipseRemoteConfig(
                     .trim()
                     .ifEmpty { DEFAULT_MAINTENANCE_MSG }
 
-                val banner = parseBanner(appObj.optJSONObject("banner"))
+                val forceUpdate = appObj.optBoolean("forceUpdate", false)
+                val minVersionCode = appObj.optInt(
+                    "minVersionCode",
+                    appObj.optInt("minSupportedVersionCode", appObj.optInt("latestVersionCode", 0).takeIf { forceUpdate } ?: 0)
+                )
+                val forceUpdateMessage = appObj.optString("forceUpdateMessage", "")
+                    .trim()
+                    .ifEmpty { DEFAULT_FORCE_UPDATE_MSG }
+
+                // Standard Eclipse Core keys first (noticeBanner, remoteVariables), legacy keys fallback
+                val banner = parseBanner(
+                    appObj.optJSONObject("noticeBanner") ?: appObj.optJSONObject("banner")
+                )
                 val featureFlags = parseBooleanMap(appObj.optJSONObject("featureFlags"))
-                val remoteVars = parseStringMap(appObj.optJSONObject("remoteVars"))
+                val remoteVars = parseStringMap(
+                    appObj.optJSONObject("remoteVariables") ?: appObj.optJSONObject("remoteVars")
+                )
                 val dynamicModules = parseDynamicModules(appObj.optJSONArray("dynamicModules"))
 
                 EclipseRemoteConfig(
                     maintenanceMode = maintenanceMode,
                     maintenanceMessage = maintenanceMessage,
+                    forceUpdate = forceUpdate,
+                    minVersionCode = minVersionCode,
+                    forceUpdateMessage = forceUpdateMessage,
                     banner = banner,
                     featureFlags = featureFlags,
                     remoteVars = remoteVars,

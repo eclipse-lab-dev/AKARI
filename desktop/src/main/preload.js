@@ -50,6 +50,14 @@ contextBridge.exposeInMainWorld('alya', {
   // Keep Windows from throttling/sleeping audio during playback
   setPowerPlaying: (playing) => ipcRenderer.send('power:setPlaying', Boolean(playing)),
 
+  // Global OS media key events (MediaPlayPause, MediaNextTrack, MediaPreviousTrack)
+  onMediaCommand: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_evt, command) => callback(command);
+    ipcRenderer.on('media:command', listener);
+    return () => ipcRenderer.removeListener('media:command', listener);
+  },
+
   // Custom title bar controls
   windowControls: {
     minimize: () => ipcRenderer.send('window:minimize'),

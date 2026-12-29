@@ -1,7 +1,12 @@
 {
-  "latestVersion": "4.2.7",
-  "latestVersionCode": 3810038,
-  "releaseNotes": "[\"0-second audio byte pre-caching (512 KB Media3 CacheWriter) for upcoming tracks\",\"Instant local music library loading via Room cache with background MediaStore diff sync\",\"Incremental 40-item Library scrolling with stable keys and content types\"]",
-  "apkUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk",
-  "downloadUrl": "https:\/\/github.com\/eclipse-lab-dev\/AKARI\/releases\/latest\/download\/AKARI-latest.apk"
+  "latestVersion": "4.2.8",
+  "latestVersionCode": 3810039,
+  "releaseNotes": [
+    "Android v4.2.8: Wired OkHttpDataSource (IPv4-first DNS + HTTP/2 pooling) into ExoPlayer, fixed bitmapExecutor leak, and eliminated per-frame FFT visualizer allocations.",
+    "Eclipse Core: Added ForceUpdateGate, standard noticeBanner/remoteVariables schema support, hardened Dynamic Labs WebView, and HTTPS-only redirect enforcement.",
+    "Reliability & Security: Removed destructive Room migration fallback, stopped caching transient SponsorBlock errors, optimized launcher PNGs (~1.65 MB smaller), guarded CI signing keys, and added unit tests.",
+    "Desktop v1.1.0: Added pitch-locked playback speed (0.5x-2.0x), sleep timer with countdown, global OS media keys, Ctrl+L/Ctrl+Up/Down shortcuts, symlink-safe path checks, and quit-time cache flush."
+  ],
+  "apkUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk",
+  "downloadUrl": "https://github.com/eclipse-lab-dev/AKARI/releases/latest/download/AKARI-latest.apk"
 }
