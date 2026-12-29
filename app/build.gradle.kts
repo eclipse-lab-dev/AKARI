@@ -116,6 +116,8 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
+  // Upgrade transitive androidx.fragment (pulled at <1.3.0 via credentials 1.5.0 -> biometric 1.1.0)
+  implementation(libs.androidx.fragment)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
